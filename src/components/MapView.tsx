@@ -194,8 +194,16 @@ export const MapView: React.FC<MapViewProps> = ({
       />
 
       {/* Minimal floating filter strip directly below top bar */}
-      <div className="pointer-events-none fixed inset-x-0 top-[62px] z-[700] px-3 sm:px-4">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
+      <div
+        className={`pointer-events-none fixed left-0 top-[62px] z-[700] px-3 sm:px-4 transition-[right] duration-150 ${
+          selectedEntryId ? 'right-0 lg:right-[442px]' : 'right-0'
+        }`}
+      >
+        <div
+          className={`mx-auto flex items-center justify-between gap-2 ${
+            selectedEntryId ? 'max-w-full' : 'max-w-6xl'
+          }`}
+        >
           <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 pr-2">
             {activeFriend && (
               <button
@@ -297,7 +305,11 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* Floating bottom-right quick GPS button */}
-      <div className="fixed right-3 bottom-[106px] z-[750] flex flex-col items-end gap-2 lg:right-4 lg:bottom-[108px]">
+      <div
+        className={`fixed bottom-[106px] z-[750] flex flex-col items-end gap-2 lg:bottom-[108px] transition-[right] duration-150 ${
+          selectedEntryId ? 'right-3 lg:right-[442px]' : 'right-3 lg:right-4'
+        }`}
+      >
         {gpsError && (
           <div className="pixel-card-sm bg-[#FFF7EF] px-3 py-1.5 text-xs text-[#A64F34] max-w-[220px]">
             {gpsError}

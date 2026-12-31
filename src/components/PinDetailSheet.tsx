@@ -71,7 +71,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
     <>
       <aside
         aria-label={`Memory at ${entry.place_name}`}
-        className="fixed inset-x-0 bottom-[62px] z-[850] max-h-[76dvh] flex flex-col bg-[#FFF7EF] border-t-2 border-x-2 border-[#2B2118] shadow-[0_-4px_0_rgba(43,33,24,0.12)] animate-sheet-rise lg:inset-x-auto lg:left-auto lg:right-4 lg:top-[76px] lg:bottom-20 lg:w-[410px] lg:max-h-none lg:border-2 lg:shadow-[4px_4px_0_#2B2118] lg:rounded-[2px]"
+        className="fixed inset-x-0 bottom-[62px] z-[850] max-h-[76dvh] flex flex-col bg-[#FFF7EF] border-t-2 border-x-2 border-[#2B2118] shadow-[0_-4px_0_rgba(43,33,24,0.12)] animate-sheet-rise lg:inset-x-auto lg:left-auto lg:right-4 lg:top-[66px] lg:bottom-20 lg:w-[410px] lg:max-h-none lg:border-2 lg:shadow-[4px_4px_0_#2B2118] lg:rounded-[2px]"
       >
         {/* Mobile grab affordance + sticky header */}
         <div className="shrink-0 border-b-2 border-[#2B2118] bg-[#F6ECDF] px-4 pt-2 pb-3">

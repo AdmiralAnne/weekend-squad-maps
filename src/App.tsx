@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmModal } from './components/ConfirmModal';
 import { EntryComposer } from './components/EntryComposer';
 import { FriendsView } from './components/FriendsView';
@@ -77,11 +77,24 @@ export default function App() {
 
   // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = useCallback((message: string) => {
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((message: string, durationMs = 3000) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast(message);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === message ? null : prev));
-    }, 3000);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   // Load initial public data (no sign-in required)
@@ -330,15 +343,40 @@ export default function App() {
 
   const handleShareLink = async () => {
     const shareUrl = window.location.href;
+    let copied = false;
+
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareUrl);
-        showToast('Link copied! Send it to the squad.');
-      } else {
-        showToast('Copy the URL from your address bar to share.');
+        copied = true;
       }
     } catch {
-      showToast('Copy the URL from your address bar to share.');
+      copied = false;
+    }
+
+    // Fallback for restricted iframe/browser clipboard contexts
+    if (!copied) {
+      try {
+        const helper = document.createElement('textarea');
+        helper.value = shareUrl;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.left = '-9999px';
+        helper.style.top = '0';
+        document.body.appendChild(helper);
+        helper.focus();
+        helper.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(helper);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      showToast('LINK COPIED!', 2500);
+    } else {
+      showToast('Copy the URL from your address bar to share.', 2500);
     }
   };
 
@@ -612,9 +650,11 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-[1250] pixel-card-sm bg-[#2B2118] text-[#FFF7EF] px-4 py-2 text-xs font-semibold whitespace-nowrap animate-sheet-rise"
+          className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-[2000] max-w-[calc(100vw-2rem)]"
         >
-          {toast}
+          <div className="bg-[#FFF7EF] text-[#2B2118] border-2 border-[#2B2118] rounded-[2px] shadow-[3px_3px_0_#2B2118] px-4 py-2.5 font-pixel text-[11px] tracking-wide whitespace-nowrap animate-sheet-rise">
+            {toast}
+          </div>
         </div>
       )}
 
