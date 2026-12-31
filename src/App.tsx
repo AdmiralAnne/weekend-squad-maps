@@ -47,6 +47,7 @@ import {
 import { getAppMode } from './utils/demoMode';
 import { clearComposerDraft } from './utils/draftStorage';
 import { buildFriendsWithCounts, filterEntries } from './utils/format';
+import { buildShareUrl } from './utils/shareUrl';
 
 function getInitialViewFromPath(): AppView {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -606,7 +607,7 @@ export default function App() {
   };
 
   const handleShareLink = async () => {
-    const shareUrl = window.location.href;
+    const shareUrl = buildShareUrl(window.location.pathname, window.location.search);
     let copied = false;
 
     try {
