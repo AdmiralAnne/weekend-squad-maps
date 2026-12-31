@@ -19,6 +19,7 @@ interface FriendsViewProps {
   onViewFriendOnMap: (friendId: string) => void;
   onOpenEntryOnMap: (entry: JournalEntry) => void;
   onEditMyProfile: () => void;
+  onOpenCredits: () => void;
 }
 
 export const FriendsView: React.FC<FriendsViewProps> = ({
@@ -30,6 +31,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
   onViewFriendOnMap,
   onOpenEntryOnMap,
   onEditMyProfile,
+  onOpenCredits,
 }) => {
   const [searchText, setSearchText] = useState('');
 
@@ -310,6 +312,19 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           })}
         </div>
         )}
+
+        <div className="pt-4 pb-2 text-center">
+          <a
+            href="/credits"
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenCredits();
+            }}
+            className="text-xs text-[#786756] hover:text-[#2B2118] underline underline-offset-2 transition-colors cursor-pointer"
+          >
+            Credits &amp; Info
+          </a>
+        </div>
       </div>
     </div>
   );

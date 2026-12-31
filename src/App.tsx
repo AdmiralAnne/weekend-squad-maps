@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmModal } from './components/ConfirmModal';
+import { CreditsInfoView } from './components/CreditsInfoView';
 import { EntryComposer } from './components/EntryComposer';
 import { FriendsView } from './components/FriendsView';
 import { MapView } from './components/MapView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PinDetailSheet } from './components/PinDetailSheet';
+import { PrivacyView } from './components/PrivacyView';
 import { ProfileModal } from './components/ProfileModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SignInModal } from './components/SignInModal';
@@ -35,10 +37,17 @@ import {
 } from './types';
 import { buildFriendsWithCounts, filterEntries } from './utils/format';
 
+function getInitialViewFromPath(): AppView {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/privacy') return 'privacy';
+  if (path === '/credits') return 'credits';
+  return 'map';
+}
+
 export default function App() {
   const isDemoMode = !isSupabaseConfigured;
 
-  const [view, setView] = useState<AppView>('map');
+  const [view, setView] = useState<AppView>(() => getInitialViewFromPath());
   const [profiles, setProfiles] = useState<PublicProfile[]>([]);
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -134,14 +143,35 @@ export default function App() {
     }
   }, []);
 
-  // Sync URL query string lightly when filters or selected pin change
+  // Handle browser Back/Forward for /credits and /privacy
   useEffect(() => {
+    const onPopState = () => {
+      setView(getInitialViewFromPath());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Sync URL path & query string lightly when route, filters, or selected pin change
+  useEffect(() => {
+    if (view === 'privacy') {
+      if (window.location.pathname !== '/privacy') {
+        window.history.pushState(null, '', '/privacy');
+      }
+      return;
+    }
+    if (view === 'credits') {
+      if (window.location.pathname !== '/credits') {
+        window.history.pushState(null, '', '/credits');
+      }
+      return;
+    }
     const params = new URLSearchParams();
     if (categoryFilter !== 'All') params.set('category', categoryFilter);
     if (friendFilterId) params.set('friend', friendFilterId);
     if (selectedEntryId && view === 'map') params.set('entry', selectedEntryId);
     const query = params.toString();
-    const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
+    const nextUrl = `/${query ? `?${query}` : ''}`;
     window.history.replaceState(null, '', nextUrl);
   }, [categoryFilter, friendFilterId, selectedEntryId, view]);
 
@@ -537,6 +567,16 @@ export default function App() {
             }}
             onSubmit={handleSaveEntry}
           />
+        ) : view === 'credits' ? (
+          <CreditsInfoView
+            onBackToMap={() => setView('map')}
+            onOpenPrivacy={() => setView('privacy')}
+          />
+        ) : view === 'privacy' ? (
+          <PrivacyView
+            onBackToCredits={() => setView('credits')}
+            onBackToMap={() => setView('map')}
+          />
         ) : (
           <FriendsView
             friends={friendsWithCounts}
@@ -547,6 +587,7 @@ export default function App() {
             onViewFriendOnMap={handleOpenFriendOnMap}
             onOpenEntryOnMap={handleOpenEntryFromFeed}
             onEditMyProfile={() => setProfileModalOpen(true)}
+            onOpenCredits={() => setView('credits')}
           />
         )}
       </main>
@@ -619,6 +660,11 @@ export default function App() {
         onClose={() => {
           setSignInModalOpen(false);
           setInviteOnlyMessage(null);
+        }}
+        onOpenPrivacy={() => {
+          setSignInModalOpen(false);
+          setInviteOnlyMessage(null);
+          setView('privacy');
         }}
       />
 

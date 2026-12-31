@@ -7,6 +7,7 @@ interface SignInModalProps {
   inviteOnlyMessage?: string | null;
   onSignIn: () => void;
   onClose: () => void;
+  onOpenPrivacy?: () => void;
 }
 
 export const SignInModal: React.FC<SignInModalProps> = ({
@@ -14,6 +15,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
   inviteOnlyMessage,
   onSignIn,
   onClose,
+  onOpenPrivacy,
 }) => {
   if (!open) return null;
 
@@ -76,6 +78,20 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                 Keep Browsing
               </button>
             </div>
+            {onOpenPrivacy && (
+              <div className="pt-1">
+                <a
+                  href="/privacy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenPrivacy();
+                  }}
+                  className="text-[11px] text-[#786756] hover:text-[#2B2118] underline underline-offset-2 cursor-pointer"
+                >
+                  Privacy
+                </a>
+              </div>
+            )}
           </>
         )}
       </div>

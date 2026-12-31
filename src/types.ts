@@ -25,7 +25,7 @@ export type AvatarSpriteKey =
   | 'duck'
   | 'owl';
 
-export type AppView = 'map' | 'compose' | 'friends';
+export type AppView = 'map' | 'compose' | 'friends' | 'credits' | 'privacy';
 
 /**
  * Public friend profile representation.
