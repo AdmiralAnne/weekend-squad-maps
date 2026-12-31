@@ -11,6 +11,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SignInModal } from './components/SignInModal';
 import { SpriteIcon } from './components/SpriteIcon';
+import { UiSprite } from './components/UiSprite';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   createEntry,
@@ -33,6 +34,7 @@ import {
   type JournalEntry,
   type PublicProfile,
 } from './types';
+import { hasSupabaseAuthCallbackParams } from './utils/authUrl';
 import { getAppMode } from './utils/demoMode';
 import { clearComposerDraft } from './utils/draftStorage';
 import { buildFriendsWithCounts, filterEntries } from './utils/format';
@@ -62,6 +64,9 @@ export default function App() {
   // Auth & current user profile
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
     appMode === 'demo-local' ? getDemoCurrentUserId() : null
+  );
+  const [authLoading, setAuthLoading] = useState<boolean>(
+    () => !isReadOnlyDemo && isSupabaseConfigured && Boolean(supabase)
   );
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [inviteOnlyMessage, setInviteOnlyMessage] = useState<string | null>(null);
@@ -172,28 +177,60 @@ export default function App() {
       }
       return;
     }
+    // Never rewrite the URL while Supabase is still consuming OAuth callback params
+    if (hasSupabaseAuthCallbackParams(window.location.search, window.location.hash)) {
+      return;
+    }
     const params = new URLSearchParams();
     if (isReadOnlyDemo) params.set('demo', 'true');
     if (friendFilterId) params.set('friend', friendFilterId);
     if (selectedEntryId && view === 'map') params.set('entry', selectedEntryId);
     const query = params.toString();
     const nextUrl = `/${query ? `?${query}` : ''}`;
-    window.history.replaceState(null, '', nextUrl);
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
   }, [friendFilterId, selectedEntryId, view, isReadOnlyDemo]);
 
   // Guard concurrent getSession + onAuthStateChange calls for first-time sign-ins
   const authInFlightUserIdRef = useRef<string | null>(null);
   const authResolvedUserIdRef = useRef<string | null>(null);
+  const sessionHydratedRef = useRef(false);
 
   // Listen to live Supabase Auth session changes (skipped in read-only portfolio demo)
   useEffect(() => {
-    if (isReadOnlyDemo || !isSupabaseConfigured || !supabase) return;
+    if (isReadOnlyDemo || !isSupabaseConfigured || !supabase) {
+      setAuthLoading(false);
+      return;
+    }
 
-    const handleSessionUser = async (user: NonNullable<Parameters<typeof ensureProfileForSignedInUser>[0]> | null) => {
+    let cancelled = false;
+    let oauthFallbackTimer: number | null = null;
+    let pendingFreshOAuth = hasSupabaseAuthCallbackParams(
+      window.location.search,
+      window.location.hash
+    );
+    sessionHydratedRef.current = false;
+
+    const finishAuthLoading = () => {
+      if (cancelled) return;
+      if (oauthFallbackTimer !== null) {
+        window.clearTimeout(oauthFallbackTimer);
+        oauthFallbackTimer = null;
+      }
+      setAuthLoading(false);
+    };
+
+    const handleSessionUser = async (
+      user: NonNullable<Parameters<typeof ensureProfileForSignedInUser>[0]> | null,
+      options?: { isFreshSignIn?: boolean }
+    ) => {
       if (!user) {
         authInFlightUserIdRef.current = null;
         authResolvedUserIdRef.current = null;
-        setCurrentUserId(null);
+        if (!cancelled) {
+          setCurrentUserId(null);
+        }
         return;
       }
       if (
@@ -205,6 +242,7 @@ export default function App() {
       authInFlightUserIdRef.current = user.id;
       try {
         const profile = await ensureProfileForSignedInUser(user);
+        if (cancelled) return;
         authResolvedUserIdRef.current = profile.id;
         setCurrentUserId(profile.id);
         setInviteOnlyMessage(null);
@@ -214,11 +252,18 @@ export default function App() {
         });
       } catch (err) {
         authResolvedUserIdRef.current = null;
+        if (cancelled) return;
         if (err instanceof InviteOnlyError) {
           setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
           setSignInModalOpen(true);
-          await signOutUser().catch(() => {});
-          setCurrentUserId(null);
+          // Only sign out automatically for a brand-new OAuth callback rejected by RLS,
+          // never on mount, tab visibility resume, or transient profile fetch failures.
+          if (options?.isFreshSignIn) {
+            await signOutUser().catch(() => {});
+            if (!cancelled) {
+              setCurrentUserId(null);
+            }
+          }
         } else {
           showToast(
             err instanceof Error ? err.message : 'Could not complete profile setup.'
@@ -231,17 +276,91 @@ export default function App() {
       }
     };
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) {
-        void handleSessionUser(data.session.user);
+    void supabase.auth
+      .getSession()
+      .then(async ({ data, error }) => {
+        sessionHydratedRef.current = true;
+        if (error) {
+          // Keep existing state intact on transient session read errors; never force signOut.
+          finishAuthLoading();
+          return;
+        }
+        if (data.session?.user) {
+          await handleSessionUser(data.session.user, { isFreshSignIn: false });
+          finishAuthLoading();
+          return;
+        }
+        const waitingForOAuth =
+          pendingFreshOAuth ||
+          hasSupabaseAuthCallbackParams(window.location.search, window.location.hash);
+        if (waitingForOAuth) {
+          // Allow onAuthStateChange time to finish exchanging/persisting OAuth callback tokens
+          oauthFallbackTimer = window.setTimeout(() => {
+            pendingFreshOAuth = false;
+            finishAuthLoading();
+          }, 4000);
+          return;
+        }
+        finishAuthLoading();
+      })
+      .catch(() => {
+        sessionHydratedRef.current = true;
+        finishAuthLoading();
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        pendingFreshOAuth = false;
+        void handleSessionUser(null);
+        finishAuthLoading();
+        return;
+      }
+      if (session?.user) {
+        const hasCallbackParamsNow = hasSupabaseAuthCallbackParams(
+          window.location.search,
+          window.location.hash
+        );
+        const isFreshOAuthSignIn =
+          event === 'SIGNED_IN' && (pendingFreshOAuth || hasCallbackParamsNow);
+        if (isFreshOAuthSignIn) {
+          pendingFreshOAuth = false;
+        }
+        void handleSessionUser(session.user, { isFreshSignIn: isFreshOAuthSignIn }).finally(
+          () => {
+            if (authInFlightUserIdRef.current !== session.user.id) {
+              finishAuthLoading();
+            }
+          }
+        );
+        // Clean up consumed OAuth callback params once session is safely persisted
+        if (event === 'SIGNED_IN' && hasCallbackParamsNow) {
+          const cleanParams = new URLSearchParams(window.location.search);
+          ['code', 'access_token', 'refresh_token', 'error', 'error_description'].forEach(
+            (key) => cleanParams.delete(key)
+          );
+          const query = cleanParams.toString();
+          window.history.replaceState(
+            null,
+            '',
+            `${window.location.pathname}${query ? `?${query}` : ''}`
+          );
+        }
+      } else if (event === 'INITIAL_SESSION') {
+        const waitingForOAuth =
+          pendingFreshOAuth ||
+          hasSupabaseAuthCallbackParams(window.location.search, window.location.hash);
+        if (sessionHydratedRef.current && !waitingForOAuth) {
+          void handleSessionUser(null);
+          finishAuthLoading();
+        }
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      void handleSessionUser(session?.user ?? null);
-    });
-
     return () => {
+      cancelled = true;
+      if (oauthFallbackTimer !== null) {
+        window.clearTimeout(oauthFallbackTimer);
+      }
       listener.subscription.unsubscribe();
     };
   }, [showToast, isReadOnlyDemo]);
@@ -352,6 +471,7 @@ export default function App() {
   };
 
   const handleSaveEntry = async (draft: EntryDraftInput, editingId: string | null) => {
+    if (authLoading) return;
     if (!currentUserId) {
       setInviteOnlyMessage(null);
       setSignInModalOpen(true);
@@ -521,11 +641,11 @@ export default function App() {
                 className="inline-flex items-center gap-1 bg-[#F7E1AE] border border-[#D8CFC2] rounded-[2px] px-2 py-1 font-pixel text-[9px] uppercase tracking-wide text-[#2B2118] whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#F2CE74]"
               >
                 <span>DEMO MODE</span>
-                <SpriteIcon name="ui/close" size={9} decorative />
+                <UiSprite name="close" size={9} />
               </button>
             )}
 
-            <PWAInstallButton compact subtle={Boolean(currentProfile)} />
+            <PWAInstallButton compact />
 
             <button
               type="button"
@@ -534,7 +654,7 @@ export default function App() {
               title="Share link"
               className="pixel-btn inline-flex items-center justify-center bg-[#FFF7EF] hover:bg-[#F5ECE0] h-[36px] w-[36px] shrink-0 cursor-pointer"
             >
-              <SpriteIcon name="ui/share" size={16} decorative />
+              <UiSprite name="share" size={16} />
             </button>
 
             {currentProfile ? (
@@ -551,7 +671,7 @@ export default function App() {
                   decorative
                 />
               </button>
-            ) : !isReadOnlyDemo ? (
+            ) : !authLoading && !isReadOnlyDemo ? (
               <button
                 type="button"
                 onClick={() => {
@@ -574,7 +694,7 @@ export default function App() {
           <div className="flex h-full items-center justify-center p-4">
             <div className="pixel-card px-6 py-5 text-center space-y-2">
               <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
-                <SpriteIcon name="ui/map" size={28} decorative />
+                <UiSprite name="map" size={24} />
               </div>
               <p className="font-sans text-xs font-semibold tracking-tight text-[#5C4B3B]">
                 Opening the journal...
@@ -627,23 +747,37 @@ export default function App() {
             )}
           </>
         ) : view === 'compose' ? (
-          <EntryComposer
-            editingEntry={editingEntry}
-            requiresAuth={!isDemoMode && !currentUserId}
-            onRequestSignIn={() => {
-              setInviteOnlyMessage(null);
-              setSignInModalOpen(true);
-            }}
-            onCancel={() =>
-              requestLeaveComposer(() => {
-                setEditingEntry(null);
-                setView('map');
-              })
-            }
-            onSubmit={handleSaveEntry}
-            onNotify={showToast}
-            onDirtyChange={setComposerDirty}
-          />
+          authLoading && !isDemoMode ? (
+            <div className="flex h-full items-center justify-center p-4">
+              <div className="pixel-card px-6 py-5 text-center space-y-2">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
+                  <UiSprite name="map" size={24} />
+                </div>
+                <p className="font-sans text-xs font-semibold tracking-tight text-[#5C4B3B]">
+                  Checking your session...
+                </p>
+              </div>
+            </div>
+          ) : (
+            <EntryComposer
+              editingEntry={editingEntry}
+              requiresAuth={!isDemoMode && !currentUserId}
+              onRequestSignIn={() => {
+                if (authLoading) return;
+                setInviteOnlyMessage(null);
+                setSignInModalOpen(true);
+              }}
+              onCancel={() =>
+                requestLeaveComposer(() => {
+                  setEditingEntry(null);
+                  setView('map');
+                })
+              }
+              onSubmit={handleSaveEntry}
+              onNotify={showToast}
+              onDirtyChange={setComposerDirty}
+            />
+          )
         ) : view === 'credits' ? (
           <CreditsInfoView
             onBackToMap={() => setView('map')}
@@ -690,7 +824,7 @@ export default function App() {
                 : 'text-[#786756] hover:text-[#2B2118] hover:bg-[#F5ECE0]/45'
             }`}
           >
-            <SpriteIcon name="ui/map" size={18} decorative />
+            <UiSprite name="map" size={18} />
             <span className="font-pixel text-[10px] whitespace-nowrap">Map</span>
             {view === 'map' && (
               <span
@@ -711,7 +845,7 @@ export default function App() {
                   : 'bg-[#C96A4B] hover:bg-[#A64F34] text-[#FFF7EF]'
               }`}
             >
-              <SpriteIcon name="ui/plus" size={14} decorative />
+              <UiSprite name="new" size={16} invert />
               <span className="font-pixel text-[10px] whitespace-nowrap">New</span>
             </button>
           </div>
@@ -732,7 +866,7 @@ export default function App() {
                 : 'text-[#786756] hover:text-[#2B2118] hover:bg-[#F5ECE0]/45'
             }`}
           >
-            <SpriteIcon name="ui/friends" size={18} decorative />
+            <UiSprite name="friends" size={18} />
             <span className="font-pixel text-[10px] whitespace-nowrap">Friends</span>
             {view === 'friends' && (
               <span
@@ -746,7 +880,7 @@ export default function App() {
 
       {/* Modals & Status */}
       <SignInModal
-        open={signInModalOpen}
+        open={signInModalOpen && !authLoading}
         inviteOnlyMessage={inviteOnlyMessage}
         onSignIn={() => void handleStartGoogleSignIn()}
         onClose={() => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -60,7 +60,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             onClick={onCancel}
             className="pixel-btn bg-[#FFF7EF] p-1.5 cursor-pointer"
           >
-            <SpriteIcon name="ui/close" size={14} decorative />
+            <UiSprite name="close" size={14} />
           </button>
         </div>
         <p className="mt-3 font-sans text-sm leading-relaxed text-[#5C4B3B]">{message}</p>

@@ -10,6 +10,7 @@ import {
 } from '../utils/format';
 import { ProgressivePhoto } from './ProgressivePhoto';
 import { SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface FriendsViewProps {
   friends: FriendWithCount[];
@@ -79,7 +80,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
               onClick={() => onViewFriendOnMap(selectedFriend.id)}
               className="pixel-btn inline-flex items-center gap-1.5 bg-[#6F8F6B] hover:bg-[#52704E] px-3.5 py-2 font-pixel text-[10px] text-[#FFF7EF] min-h-[40px] cursor-pointer"
             >
-              <SpriteIcon name="ui/map" size={16} decorative />
+              <UiSprite name="map" size={16} invert />
               <span>View on Map</span>
             </button>
           </div>
@@ -115,7 +116,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 onClick={onEditMyProfile}
                 className="pixel-btn bg-[#D9A441] px-3.5 py-2 font-pixel text-[10px] text-[#2B2118] inline-flex items-center gap-1.5 min-h-[40px] self-start sm:self-center whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <SpriteIcon name="ui/edit" size={14} decorative />
+                <UiSprite name="edit" size={14} />
                 <span>Edit Profile</span>
               </button>
             )}
@@ -226,7 +227,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 onClick={onEditMyProfile}
                 className="pixel-btn bg-[#D9A441] px-3.5 py-2 font-pixel text-[10px] text-[#2B2118] inline-flex items-center gap-1.5 min-h-[40px] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <SpriteIcon name="ui/edit" size={14} decorative />
+                <UiSprite name="edit" size={14} />
                 <span>Edit My Profile</span>
               </button>
             )}
@@ -236,7 +237,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
         {filteredFriends.length === 0 ? (
           <div className="pixel-card p-8 text-center space-y-2">
             <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
-              <SpriteIcon name="ui/friends" size={28} decorative />
+              <UiSprite name="friends" size={24} />
             </div>
             <h2 className="font-sans text-sm font-bold tracking-tight text-[#2B2118]">No squad cards yet</h2>
             <p className="font-sans text-xs text-[#5C4B3B] max-w-sm mx-auto">

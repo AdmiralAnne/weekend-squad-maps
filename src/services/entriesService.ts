@@ -198,6 +198,11 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
     .eq('id', user.id)
     .maybeSingle();
 
+  if (existingRes.error) {
+    // Do not assume a transient network/refresh error means the user is new or uninvited.
+    throw new Error(existingRes.error.message || 'Could not load your profile.');
+  }
+
   if (existingRes.data) {
     return existingRes.data as PublicProfile;
   }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { isSafePhotoUrl } from '../utils/format';
 import { ProgressivePhoto } from './ProgressivePhoto';
-import { SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface PhotoLightboxProps {
   photos: string[];
@@ -99,7 +99,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
             onClick={onClose}
             className="pixel-btn bg-[#FFF7EF] p-2 shrink-0 cursor-pointer"
           >
-            <SpriteIcon name="ui/close" size={16} decorative />
+            <UiSprite name="close" size={16} />
           </button>
         </div>
 

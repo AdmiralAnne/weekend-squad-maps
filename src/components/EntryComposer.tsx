@@ -33,6 +33,7 @@ import { requestCurrentLocation } from '../utils/geolocation';
 import { compressPhotoFile } from '../utils/imageCompress';
 import { resolveMapTileConfig } from '../utils/mapTiles';
 import { buildSpriteMarkerImgHtml, SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface EntryComposerProps {
   editingEntry: JournalEntry | null;
@@ -746,7 +747,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                   className="h-4 w-4 border-2 border-[#FFF7EF]/45 border-t-[#FFF7EF] rounded-full animate-spin"
                 />
               ) : (
-                <SpriteIcon name="ui/gps" size={20} decorative />
+                <UiSprite name="locate" size={20} invert />
               )}
               <span>
                 {locatingGps
@@ -1052,7 +1053,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                           onClick={() => removeExistingPhoto(idx)}
                           className="pixel-btn absolute top-1.5 right-1.5 bg-[#FFF7EF] p-1 cursor-pointer"
                         >
-                          <SpriteIcon name="ui/close" size={12} decorative />
+                          <UiSprite name="close" size={12} />
                         </button>
                       </div>
                       <div className="font-sans text-[11px] tracking-tight text-[#786756] truncate">Saved photo</div>
@@ -1076,7 +1077,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                           onClick={() => removeNewPhoto(photo.id)}
                           className="pixel-btn absolute top-1.5 right-1.5 bg-[#FFF7EF] p-1 cursor-pointer"
                         >
-                          <SpriteIcon name="ui/close" size={12} decorative />
+                          <UiSprite name="close" size={12} />
                         </button>
                       </div>
                       <div className="text-[10px] font-semibold text-[#52704E] leading-tight tabular-nums">

@@ -9,6 +9,7 @@ import {
 } from '../utils/mapGeometry';
 import { resolveMapTileConfig } from '../utils/mapTiles';
 import { SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface MapViewProps {
   entries: JournalEntry[];
@@ -237,7 +238,7 @@ export const MapView: React.FC<MapViewProps> = ({
         >
           <span className="text-[#786756] font-normal">Showing:</span>
           <span className="max-w-[160px] truncate">{activeFriend.display_name}</span>
-          <SpriteIcon name="ui/close" size={10} decorative />
+          <UiSprite name="close" size={10} />
         </button>
       )}
 
@@ -271,7 +272,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className="pointer-events-auto flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 bg-[#FFF7EF]/96 backdrop-blur-[2px] border border-[#D8CFC2] rounded-2xl sm:rounded-full shadow-[0_6px_18px_rgba(43,33,24,0.12)] px-4 py-3 sm:py-2 max-w-[92vw] text-center sm:text-left"
             >
               <span className="inline-flex items-center gap-2 font-sans text-[13px] font-medium tracking-tight text-[#3A2D21]">
-                <SpriteIcon name="ui/map" size={18} decorative />
+                <UiSprite name="map" size={18} />
                 <span>
                   {activeFriend
                     ? `No memories yet for ${activeFriend.display_name}.`
@@ -311,7 +312,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className="h-5 w-5 border-2 border-[#2B2118] border-t-[#C96A4B] rounded-full animate-spin"
             />
           ) : (
-            <SpriteIcon name="ui/gps" size={24} decorative />
+            <UiSprite name="locate" size={24} />
           )}
         </button>
       </div>

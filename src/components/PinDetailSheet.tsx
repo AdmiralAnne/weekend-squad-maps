@@ -1,4 +1,3 @@
-import { Maximize2 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAvatarSprite, getCategorySprite, getWeatherSprite } from '../sprites/manifest';
 import type { JournalEntry } from '../types';
@@ -11,6 +10,7 @@ import {
 import { PhotoLightbox } from './PhotoLightbox';
 import { ProgressivePhoto } from './ProgressivePhoto';
 import { SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface PinDetailSheetProps {
   entry: JournalEntry;
@@ -221,7 +221,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
               onClick={onClose}
               className="pixel-btn bg-[#FFF7EF] p-2 shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
             >
-              <SpriteIcon name="ui/close" size={15} decorative />
+              <UiSprite name="close" size={15} />
             </button>
           </div>
         </div>
@@ -343,7 +343,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
                   title="Open fullscreen"
                   className="absolute top-2 right-2 h-8 w-8 flex items-center justify-center rounded-[2px] bg-[#2B2118]/55 hover:bg-[#2B2118]/80 text-[#FFF7EF] transition-colors cursor-pointer"
                 >
-                  <Maximize2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <UiSprite name="expand" size={16} invert />
                 </button>
               </div>
 
@@ -412,7 +412,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
               onClick={() => onEdit(entry)}
               className="pixel-btn flex-1 bg-[#D9A441] px-3 py-2.5 font-pixel text-[11px] text-[#2B2118] inline-flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
             >
-              <SpriteIcon name="ui/edit" size={14} decorative />
+              <UiSprite name="edit" size={16} />
               <span>Edit</span>
             </button>
             <button
@@ -420,7 +420,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
               onClick={() => onRequestDelete(entry)}
               className="pixel-btn flex-1 bg-[#FFF7EF] hover:bg-[#F7DDD3] px-3 py-2.5 font-pixel text-[11px] text-[#A64F34] inline-flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
             >
-              <SpriteIcon name="ui/trash" size={14} decorative />
+              <UiSprite name="trash" size={16} />
               <span>Delete</span>
             </button>
           </div>

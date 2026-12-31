@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AVATAR_TO_SPRITE, SPRITE_MANIFEST } from '../sprites/manifest';
 import { AVATAR_SPRITE_KEYS, type AvatarSpriteKey, type PublicProfile } from '../types';
 import { SpriteIcon } from './SpriteIcon';
+import { UiSprite } from './UiSprite';
 
 interface ProfileModalProps {
   open: boolean;
@@ -95,7 +96,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             onClick={onClose}
             className="pixel-btn bg-[#FFF7EF] p-1.5 cursor-pointer"
           >
-            <SpriteIcon name="ui/close" size={14} decorative />
+            <UiSprite name="close" size={14} />
           </button>
         </div>
 
