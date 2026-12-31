@@ -50,27 +50,27 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         className="pixel-card-lg w-full max-w-sm p-5 animate-sheet-rise"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="confirm-modal-title" className="font-pixel text-sm text-[#2B2118]">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#D8CFC2]">
+          <h2 id="confirm-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
             {title}
           </h2>
           <button
             type="button"
             aria-label="Close confirmation"
             onClick={onCancel}
-            className="pixel-btn bg-[#F6ECDF] p-1.5 cursor-pointer"
+            className="pixel-btn bg-[#FFF7EF] p-1.5 cursor-pointer"
           >
             <SpriteIcon name="ui/close" size={14} decorative />
           </button>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-[#5C4B3B]">{message}</p>
+        <p className="mt-3 font-sans text-sm leading-relaxed text-[#5C4B3B]">{message}</p>
         <div className="mt-5 flex items-center justify-end gap-2.5">
           <button
             ref={cancelRef}
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="pixel-btn bg-[#F6ECDF] px-4 py-2 font-pixel text-[11px] text-[#2B2118] cursor-pointer"
+            className="pixel-btn bg-[#F5ECE0] hover:bg-[#EFE2D2] px-4 py-2 font-pixel text-[11px] text-[#2B2118] cursor-pointer"
           >
             {cancelLabel}
           </button>

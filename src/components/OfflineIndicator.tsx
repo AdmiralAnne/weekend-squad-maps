@@ -22,7 +22,7 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 left-3 z-[900] pixel-card-sm bg-[#D9A441] px-3 py-1.5 text-xs font-semibold text-[#2B2118]"
+      className="fixed top-[62px] left-1/2 -translate-x-1/2 z-[900] bg-[#D9A441] border border-[#B58429] rounded-full shadow-[0_3px_10px_rgba(43,33,24,0.14)] px-3.5 py-1.5 font-sans text-xs font-semibold tracking-tight text-[#2B2118] whitespace-nowrap"
     >
       Offline mode · Showing saved pages
     </div>

@@ -85,15 +85,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         className="pixel-card-lg w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 animate-sheet-rise"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="profile-modal-title" className="font-pixel text-sm text-[#2B2118]">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#D8CFC2]">
+          <h2 id="profile-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
             Your Profile
           </h2>
           <button
             type="button"
             aria-label="Close profile editor"
             onClick={onClose}
-            className="pixel-btn bg-[#F6ECDF] p-1.5 cursor-pointer"
+            className="pixel-btn bg-[#FFF7EF] p-1.5 cursor-pointer"
           >
             <SpriteIcon name="ui/close" size={14} decorative />
           </button>
@@ -101,7 +101,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {error && (
-            <div className="bg-[#F7DDD3] border-2 border-[#2B2118] px-3 py-2 text-xs font-medium text-[#7A301B]">
+            <div className="bg-[#F7DDD3] border border-[#D49B87] rounded-[2px] px-3 py-2 font-sans text-xs font-medium text-[#7A301B]">
               {error}
             </div>
           )}
@@ -121,12 +121,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     onClick={() => setAvatar(key)}
                     aria-label={SPRITE_MANIFEST[spriteName].label}
                     aria-pressed={active}
-                    className={`pixel-btn p-2 flex flex-col items-center gap-1 cursor-pointer ${
-                      active ? 'bg-[#F7E1AE]' : 'bg-[#FFFDF9]'
+                    className={`p-2 flex flex-col items-center gap-1 cursor-pointer ${
+                      active ? 'pixel-btn bg-[#F7E1AE]' : 'chip-inactive'
                     }`}
                   >
                     <SpriteIcon name={spriteName} size={30} decorative />
-                    <span className="text-[10px] font-semibold text-[#2B2118] capitalize">
+                    <span className="font-sans text-[10px] font-semibold tracking-tight text-[#2B2118] capitalize">
                       {key}
                     </span>
                   </button>
@@ -181,7 +181,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   await onSignOut();
                   onClose();
                 }}
-                className="pixel-btn w-full bg-[#F6ECDF] py-2.5 font-pixel text-[11px] text-[#5C4B3B] min-h-[42px] cursor-pointer"
+                className="pixel-btn w-full bg-[#F5ECE0] hover:bg-[#EFE2D2] py-2.5 font-pixel text-[11px] text-[#5C4B3B] min-h-[42px] cursor-pointer"
               >
                 Sign Out
               </button>

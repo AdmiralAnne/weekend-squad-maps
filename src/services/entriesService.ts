@@ -8,8 +8,13 @@ import type {
   JournalEntry,
   PublicProfile,
 } from '../types';
+import { isDemoQueryActive } from '../utils/demoMode';
 import { sortEntriesChronologically } from '../utils/format';
 import { blobToDataUrl } from '../utils/imageCompress';
+import {
+  extractStoragePathsFromUrls,
+  getRemovedPhotoPaths,
+} from '../utils/storageCleanup';
 
 const DEMO_ENTRIES_STORAGE_KEY = 'weekend_squad_maps_demo_entries_v1';
 const DEMO_PROFILES_STORAGE_KEY = 'weekend_squad_maps_demo_profiles_v1';
@@ -19,6 +24,14 @@ const PUBLIC_PROFILE_COLUMNS = 'id, display_name, avatar_sprite, bio';
 
 export const INVITE_ONLY_MESSAGE =
   'This diary is invite-only — ask Marji to add your Gmail to the list!';
+
+export const DEMO_READONLY_MESSAGE =
+  'Demo Mode is read-only — live saves are disabled for visitors.';
+
+function isReadOnlyDemo(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isDemoQueryActive(window.location.search);
+}
 
 export class InviteOnlyError extends Error {
   readonly isInviteOnly = true;
@@ -93,10 +106,18 @@ function hydrateAuthors(entries: JournalEntry[], profiles: PublicProfile[]): Jou
 }
 
 // --- Public Reads (No Sign-In Required) ---
-export async function fetchAllPublicData(): Promise<{
+export async function fetchAllPublicData(options?: {
+  demoReadOnly?: boolean;
+}): Promise<{
   profiles: PublicProfile[];
   entries: JournalEntry[];
 }> {
+  if (options?.demoReadOnly || isReadOnlyDemo()) {
+    const profiles = [...DEMO_PROFILES];
+    const entries = hydrateAuthors([...DEMO_ENTRIES], profiles);
+    return { profiles, entries };
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     const profiles = readDemoProfiles();
     const entries = hydrateAuthors(readDemoEntries(), profiles);
@@ -138,6 +159,7 @@ export async function fetchAllPublicData(): Promise<{
 
 // --- Authentication & Whitelisted Profile Upsert ---
 export async function signInWithGoogle(): Promise<void> {
+  if (isReadOnlyDemo()) throw new Error(DEMO_READONLY_MESSAGE);
   if (!supabase) return;
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -220,6 +242,10 @@ export async function updateMyProfile(
     throw new Error('Display name cannot be empty.');
   }
 
+  if (isReadOnlyDemo()) {
+    throw new Error(DEMO_READONLY_MESSAGE);
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     const profiles = readDemoProfiles();
     const updated = profiles.map((p) =>
@@ -290,11 +316,26 @@ async function uploadPhotos(userId: string, photos: CompressedPhoto[]): Promise<
   return uploadedUrls;
 }
 
+async function removeStoragePathsGracefully(paths: string[]): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || paths.length === 0) return;
+  try {
+    const { error } = await supabase.storage.from(STORAGE_BUCKET).remove(paths);
+    if (error) {
+      console.warn('Could not remove orphaned entry photo(s):', error.message);
+    }
+  } catch (err) {
+    console.warn('Orphaned photo cleanup skipped:', err);
+  }
+}
+
 // --- Entry Mutations ---
 export async function createEntry(
   userId: string,
   input: EntryDraftInput
 ): Promise<JournalEntry> {
+  if (isReadOnlyDemo()) {
+    throw new Error(DEMO_READONLY_MESSAGE);
+  }
   const newPhotoUrls = await uploadPhotos(userId, input.new_photos ?? []);
   const combinedUrls = [...(input.existing_photo_urls ?? []), ...newPhotoUrls];
 
@@ -354,8 +395,31 @@ export async function createEntry(
 export async function updateEntry(
   userId: string,
   entryId: string,
-  input: EntryDraftInput
+  input: EntryDraftInput,
+  previousPhotoUrls?: string[]
 ): Promise<JournalEntry> {
+  if (isReadOnlyDemo()) {
+    throw new Error(DEMO_READONLY_MESSAGE);
+  }
+
+  // Resolve prior photo list so removed files can be cleaned up after save succeeds
+  let oldPhotoUrls: string[] = previousPhotoUrls ?? [];
+  if (isSupabaseConfigured && supabase && previousPhotoUrls === undefined) {
+    try {
+      const { data: existingRow } = await supabase
+        .from('entries')
+        .select('photo_urls')
+        .eq('id', entryId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (Array.isArray(existingRow?.photo_urls)) {
+        oldPhotoUrls = existingRow.photo_urls as string[];
+      }
+    } catch {
+      // Ignore pre-read error; the update below remains authoritative
+    }
+  }
+
   const newPhotoUrls = await uploadPhotos(userId, input.new_photos ?? []);
   const combinedUrls = [...(input.existing_photo_urls ?? []), ...newPhotoUrls];
 
@@ -415,15 +479,44 @@ export async function updateEntry(
     throw new Error(error.message || 'Could not update entry.');
   }
 
+  const removedPaths = getRemovedPhotoPaths(oldPhotoUrls, combinedUrls, STORAGE_BUCKET);
+  if (removedPaths.length > 0) {
+    await removeStoragePathsGracefully(removedPaths);
+  }
+
   return data as JournalEntry;
 }
 
-export async function deleteEntry(userId: string, entryId: string): Promise<void> {
+export async function deleteEntry(
+  userId: string,
+  entryId: string,
+  photoUrls?: string[]
+): Promise<void> {
+  if (isReadOnlyDemo()) {
+    throw new Error(DEMO_READONLY_MESSAGE);
+  }
   if (!isSupabaseConfigured || !supabase) {
     const entries = readDemoEntries();
     const next = entries.filter((item) => !(item.id === entryId && item.user_id === userId));
     writeDemoEntries(next);
     return;
+  }
+
+  let knownPhotoUrls: string[] = photoUrls ?? [];
+  if (photoUrls === undefined) {
+    try {
+      const { data: existingRow } = await supabase
+        .from('entries')
+        .select('photo_urls')
+        .eq('id', entryId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (Array.isArray(existingRow?.photo_urls)) {
+        knownPhotoUrls = existingRow.photo_urls as string[];
+      }
+    } catch {
+      // Ignore pre-read error; proceed with entry deletion
+    }
   }
 
   const { error } = await supabase
@@ -437,6 +530,11 @@ export async function deleteEntry(userId: string, entryId: string): Promise<void
       throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
     }
     throw new Error(error.message || 'Could not delete entry.');
+  }
+
+  const pathsToRemove = extractStoragePathsFromUrls(knownPhotoUrls, STORAGE_BUCKET);
+  if (pathsToRemove.length > 0) {
+    await removeStoragePathsGracefully(pathsToRemove);
   }
 }
 

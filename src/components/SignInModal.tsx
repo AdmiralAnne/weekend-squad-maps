@@ -33,32 +33,32 @@ export const SignInModal: React.FC<SignInModalProps> = ({
         className="pixel-card-lg w-full max-w-sm p-6 text-center space-y-4 animate-sheet-rise"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto flex h-16 w-16 items-center justify-center bg-[#F6ECDF] border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118]">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
           <SpriteIcon name={isInviteError ? 'avatars/cat' : 'ui/lock'} size={36} decorative />
         </div>
 
         {isInviteError ? (
           <>
-            <h2 id="signin-modal-title" className="font-pixel text-sm text-[#2B2118]">
+            <h2 id="signin-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
               Invite-Only Diary
             </h2>
-            <p className="font-journal text-[15px] leading-relaxed text-[#5C4B3B]">
+            <p className="font-sans text-sm leading-relaxed text-[#5C4B3B]">
               {inviteOnlyMessage || INVITE_ONLY_MESSAGE}
             </p>
             <button
               type="button"
               onClick={onClose}
-              className="pixel-btn w-full bg-[#C96A4B] py-3 font-pixel text-xs text-[#FFF7EF] cursor-pointer"
+              className="pixel-btn w-full bg-[#C96A4B] hover:bg-[#A64F34] py-3 font-pixel text-xs text-[#FFF7EF] cursor-pointer"
             >
               Got it
             </button>
           </>
         ) : (
           <>
-            <h2 id="signin-modal-title" className="font-pixel text-sm text-[#2B2118]">
+            <h2 id="signin-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
               Join the Journal
             </h2>
-            <p className="font-journal text-[15px] leading-relaxed text-[#5C4B3B]">
+            <p className="font-sans text-sm leading-relaxed text-[#5C4B3B]">
               Sign in with Google to pin new memories, upload photos, and edit your squad
               profile.
             </p>
@@ -73,7 +73,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="pixel-btn w-full bg-[#F6ECDF] py-2.5 font-pixel text-[11px] text-[#2B2118] cursor-pointer"
+                className="pixel-btn w-full bg-[#F5ECE0] hover:bg-[#EFE2D2] py-2.5 font-pixel text-[11px] text-[#2B2118] cursor-pointer"
               >
                 Keep Browsing
               </button>
@@ -86,7 +86,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
                     e.preventDefault();
                     onOpenPrivacy();
                   }}
-                  className="text-[11px] text-[#786756] hover:text-[#2B2118] underline underline-offset-2 cursor-pointer"
+                  className="font-sans text-[11px] tracking-tight text-[#786756] hover:text-[#2B2118] underline underline-offset-2 cursor-pointer"
                 >
                   Privacy
                 </a>

@@ -1,42 +1,38 @@
 import L from 'leaflet';
-import React, { useEffect, useRef, useState } from 'react';
-import { getCategorySprite } from '../sprites/manifest';
-import type { EntryCategory, JournalEntry, PublicProfile } from '../types';
-import { ENTRY_CATEGORIES } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getCategorySprite, SPRITE_MANIFEST } from '../sprites/manifest';
+import type { JournalEntry, PublicProfile } from '../types';
 import { requestCurrentLocation } from '../utils/geolocation';
-import { buildSpriteMarkerImgHtml, SpriteIcon } from './SpriteIcon';
+import {
+  computeSmartPanOffsetPx,
+  spreadOverlappingEntries,
+} from '../utils/mapGeometry';
+import { resolveMapTileConfig } from '../utils/mapTiles';
+import { SpriteIcon } from './SpriteIcon';
 
 interface MapViewProps {
   entries: JournalEntry[];
   allEntriesCount: number;
   selectedEntryId: string | null;
-  categoryFilter: 'All' | EntryCategory;
   activeFriend: PublicProfile | null;
   focusCoords?: { lat: number; lng: number; key: number } | null;
   onSelectEntry: (entry: JournalEntry) => void;
-  onChangeCategory: (category: 'All' | EntryCategory) => void;
   onClearFriendFilter: () => void;
-  onResetFilters: () => void;
-  onShareLink: () => void;
   onCreateFirstEntry: () => void;
   onNotify: (message: string, durationMs?: number) => void;
 }
 
-const DEFAULT_CENTER: [number, number] = [45.519, -122.679];
+const DEFAULT_CENTER: [number, number] = [17.4239, 78.4738];
 const DEFAULT_ZOOM = 13;
 
 export const MapView: React.FC<MapViewProps> = ({
   entries,
   allEntriesCount,
   selectedEntryId,
-  categoryFilter,
   activeFriend,
   focusCoords,
   onSelectEntry,
-  onChangeCategory,
   onClearFriendFilter,
-  onResetFilters,
-  onShareLink,
   onCreateFirstEntry,
   onNotify,
 }) => {
@@ -46,6 +42,13 @@ export const MapView: React.FC<MapViewProps> = ({
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
   const didInitialFitRef = useRef(false);
   const [locating, setLocating] = useState(false);
+
+  // Deterministically spread entries sharing identical or nearly identical coords
+  const spreadEntries = useMemo(() => spreadOverlappingEntries(entries), [entries]);
+  const spreadEntriesRef = useRef(spreadEntries);
+  spreadEntriesRef.current = spreadEntries;
+  const selectedEntryIdRef = useRef(selectedEntryId);
+  selectedEntryIdRef.current = selectedEntryId;
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -58,8 +61,9 @@ export const MapView: React.FC<MapViewProps> = ({
       attributionControl: true,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+    const tileConfig = resolveMapTileConfig();
+    L.tileLayer(tileConfig.url, {
+      attribution: tileConfig.attribution,
       maxZoom: 19,
     }).addTo(map);
 
@@ -88,34 +92,52 @@ export const MapView: React.FC<MapViewProps> = ({
 
     layer.clearLayers();
 
-    entries.forEach((entry) => {
+    spreadEntries.forEach(({ entry, displayLat, displayLng }) => {
       const spriteName = getCategorySprite(entry.category);
       const isSelected = entry.id === selectedEntryId;
-      const escapedPlace = entry.place_name
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+      const spriteDef = SPRITE_MANIFEST[spriteName];
+
+      // Construct marker DOM nodes explicitly so user strings are never interpolated into HTML
+      const buttonEl = document.createElement('button');
+      buttonEl.type = 'button';
+      buttonEl.className = `squad-pin-wrap${isSelected ? ' is-selected' : ''}`;
+      buttonEl.setAttribute('aria-label', `Open memory at ${entry.place_name} (${entry.category})`);
+      buttonEl.setAttribute('data-entry-id', entry.id);
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'squad-pin-label';
+      labelEl.textContent = entry.place_name;
+
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'squad-pin-badge';
+
+      const iconImg = document.createElement('img');
+      iconImg.src = spriteDef.path;
+      iconImg.width = 26;
+      iconImg.height = 26;
+      iconImg.alt = '';
+      iconImg.draggable = false;
+      iconImg.className = 'pixelated';
+      iconImg.style.width = '26px';
+      iconImg.style.height = '26px';
+      iconImg.style.imageRendering = 'pixelated';
+      badgeEl.appendChild(iconImg);
+
+      const tailEl = document.createElement('span');
+      tailEl.className = 'squad-pin-tail';
+
+      buttonEl.appendChild(labelEl);
+      buttonEl.appendChild(badgeEl);
+      buttonEl.appendChild(tailEl);
 
       const icon = L.divIcon({
         className: 'squad-marker-icon',
-        html: `
-          <button
-            type="button"
-            class="squad-pin-wrap ${isSelected ? 'is-selected' : ''}"
-            aria-label="Open memory at ${escapedPlace} (${entry.category})"
-            data-entry-id="${entry.id}"
-          >
-            <span class="squad-pin-label">${escapedPlace}</span>
-            <span class="squad-pin-badge">${buildSpriteMarkerImgHtml(spriteName, 26)}</span>
-            <span class="squad-pin-tail"></span>
-          </button>
-        `,
+        html: buttonEl,
         iconSize: [44, 50],
         iconAnchor: [22, 49],
       });
 
-      const marker = L.marker([entry.lat, entry.lng], {
+      const marker = L.marker([displayLat, displayLng], {
         icon,
         keyboard: true,
         title: entry.place_name,
@@ -126,28 +148,45 @@ export const MapView: React.FC<MapViewProps> = ({
       marker.addTo(layer);
     });
 
-    if (entries.length > 0 && !didInitialFitRef.current) {
+    if (spreadEntries.length > 0 && !didInitialFitRef.current) {
       didInitialFitRef.current = true;
-      const bounds = L.latLngBounds(entries.map((e) => [e.lat, e.lng] as [number, number]));
+      const bounds = L.latLngBounds(
+        spreadEntries.map((item) => [item.displayLat, item.displayLng] as [number, number])
+      );
       map.fitBounds(bounds, { padding: [72, 72], maxZoom: 14 });
     }
-  }, [entries, selectedEntryId, onSelectEntry]);
+  }, [spreadEntries, selectedEntryId, onSelectEntry]);
 
-  // Gently pan when an entry is selected or friend filter changes
+  // Gently pan with card/sheet offset so the active pin stays in the visible map area
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusCoords) return;
-    map.flyTo([focusCoords.lat, focusCoords.lng], Math.max(map.getZoom(), 14), {
-      duration: 0.45,
-    });
+
+    const activeSpread = selectedEntryIdRef.current
+      ? spreadEntriesRef.current.find((item) => item.entry.id === selectedEntryIdRef.current)
+      : undefined;
+    const targetLat = activeSpread ? activeSpread.displayLat : focusCoords.lat;
+    const targetLng = activeSpread ? activeSpread.displayLng : focusCoords.lng;
+
+    const targetZoom = Math.max(map.getZoom(), 14);
+    const offset = computeSmartPanOffsetPx(window.innerWidth, window.innerHeight);
+    const projected = map.project([targetLat, targetLng], targetZoom);
+    const shiftedCenter = map.unproject(
+      projected.add(L.point(offset.x, offset.y)),
+      targetZoom
+    );
+
+    map.flyTo(shiftedCenter, targetZoom, { duration: 0.45 });
   }, [focusCoords]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !activeFriend || entries.length === 0) return;
-    const bounds = L.latLngBounds(entries.map((e) => [e.lat, e.lng] as [number, number]));
+    if (!map || !activeFriend || spreadEntries.length === 0) return;
+    const bounds = L.latLngBounds(
+      spreadEntries.map((item) => [item.displayLat, item.displayLng] as [number, number])
+    );
     map.fitBounds(bounds, { padding: [80, 80], maxZoom: 14 });
-  }, [activeFriend, entries]);
+  }, [activeFriend, spreadEntries]);
 
   const handleLocateMe = () => {
     const map = mapRef.current;
@@ -187,114 +226,67 @@ export const MapView: React.FC<MapViewProps> = ({
         className="warm-vintage-map h-full w-full z-0"
       />
 
-      {/* Minimal floating filter strip directly below top bar */}
-      <div
-        className={`pointer-events-none fixed left-0 top-[62px] z-[700] px-3 sm:px-4 transition-[right] duration-150 ${
-          selectedEntryId ? 'right-0 lg:right-[442px]' : 'right-0'
-        }`}
-      >
-        <div
-          className={`mx-auto flex items-center justify-between gap-2 ${
-            selectedEntryId ? 'max-w-full' : 'max-w-6xl'
-          }`}
+      {/* Subtle floating pill shown ONLY when viewing a specific friend's entries */}
+      {activeFriend && (
+        <button
+          type="button"
+          onClick={onClearFriendFilter}
+          data-testid="active-friend-pill"
+          aria-label={`Clear map filter for ${activeFriend.display_name}`}
+          className="fixed left-3 top-[66px] z-[700] inline-flex items-center gap-1.5 bg-[#FFF7EF]/96 backdrop-blur-[2px] border border-[#D8CFC2] rounded-full shadow-[0_3px_10px_rgba(43,33,24,0.12)] px-3 py-1.5 font-sans text-[12px] font-semibold tracking-tight text-[#2B2118] hover:bg-[#F5ECE0] transition-colors cursor-pointer"
         >
-          <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 pr-2">
-            {activeFriend && (
+          <span className="text-[#786756] font-normal">Showing:</span>
+          <span className="max-w-[160px] truncate">{activeFriend.display_name}</span>
+          <SpriteIcon name="ui/close" size={10} decorative />
+        </button>
+      )}
+
+      {/* Empty states: fresh journal welcome card or friend with zero entries */}
+      {entries.length === 0 && (
+        <div className="pointer-events-none fixed inset-0 z-[650] flex items-center justify-center p-4">
+          {allEntriesCount === 0 ? (
+            <div className="pointer-events-auto pixel-card max-w-xs p-5 text-center">
+              <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
+                <SpriteIcon name="pins/home" size={28} decorative />
+              </div>
+              <h3 className="font-sans text-sm font-bold tracking-tight text-[#2B2118]">
+                Welcome to Squad Maps
+              </h3>
+              <p className="mt-1.5 font-sans text-[13px] leading-relaxed text-[#5C4B3B]">
+                No weekend memories are pinned yet. Drop the very first pin to start
+                your shared journal.
+              </p>
+              <button
+                type="button"
+                onClick={onCreateFirstEntry}
+                className="pixel-btn mt-4 bg-[#C96A4B] hover:bg-[#A64F34] px-4 py-2.5 font-pixel text-[11px] text-[#FFF7EF] cursor-pointer"
+              >
+                + Pin First Entry
+              </button>
+            </div>
+          ) : (
+            <div
+              role="status"
+              data-testid="empty-filter-pill"
+              className="pointer-events-auto flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 bg-[#FFF7EF]/96 backdrop-blur-[2px] border border-[#D8CFC2] rounded-2xl sm:rounded-full shadow-[0_6px_18px_rgba(43,33,24,0.12)] px-4 py-3 sm:py-2 max-w-[92vw] text-center sm:text-left"
+            >
+              <span className="inline-flex items-center gap-2 font-sans text-[13px] font-medium tracking-tight text-[#3A2D21]">
+                <SpriteIcon name="ui/map" size={18} decorative />
+                <span>
+                  {activeFriend
+                    ? `No memories yet for ${activeFriend.display_name}.`
+                    : 'No memories found.'}
+                </span>
+              </span>
               <button
                 type="button"
                 onClick={onClearFriendFilter}
-                aria-label={`Clear filter for ${activeFriend.display_name}`}
-                className="pixel-btn inline-flex items-center gap-1.5 bg-[#D9A441] px-2.5 py-1.5 text-[11px] font-bold text-[#2B2118] whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer"
+                className="pixel-btn shrink-0 bg-[#C96A4B] hover:bg-[#A64F34] px-3 py-1 font-pixel text-[9px] text-[#FFF7EF] whitespace-nowrap cursor-pointer"
               >
-                <span>{activeFriend.display_name}</span>
-                <SpriteIcon name="ui/close" size={12} decorative />
+                Show all pins
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onChangeCategory('All')}
-              className={`pixel-btn px-3 py-1.5 font-pixel text-[10px] whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer ${
-                categoryFilter === 'All'
-                  ? 'bg-[#2B2118] text-[#FFF7EF]'
-                  : 'bg-[#FFF7EF] text-[#2B2118]'
-              }`}
-            >
-              All ({allEntriesCount})
-            </button>
-            {ENTRY_CATEGORIES.map((category) => {
-              const active = categoryFilter === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() => onChangeCategory(category)}
-                  className={`pixel-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 font-pixel text-[10px] whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer ${
-                    active ? 'bg-[#C96A4B] text-[#FFF7EF]' : 'bg-[#FFF7EF] text-[#2B2118]'
-                  }`}
-                >
-                  <SpriteIcon name={getCategorySprite(category)} size={14} decorative />
-                  <span>{category}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onShareLink}
-            aria-label="Share map link"
-            className="pointer-events-auto pixel-btn bg-[#FFF7EF] px-2.5 py-1.5 inline-flex items-center gap-1.5 font-pixel text-[10px] text-[#2B2118] whitespace-nowrap shrink-0 min-h-[36px] cursor-pointer"
-          >
-            <SpriteIcon name="ui/share" size={14} decorative />
-            <span className="hidden sm:inline">Share Link</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Empty states: distinguish fresh journal vs active filter returning 0 matches */}
-      {entries.length === 0 && (
-        <div className="pointer-events-none fixed inset-0 z-[650] flex items-center justify-center p-4">
-          <div className="pointer-events-auto pixel-card max-w-xs p-5 text-center">
-            <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center bg-[#F6ECDF] border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118]">
-              <SpriteIcon
-                name={allEntriesCount === 0 ? 'pins/home' : 'ui/map'}
-                size={28}
-                decorative
-              />
             </div>
-            {allEntriesCount === 0 ? (
-              <>
-                <h3 className="font-pixel text-xs text-[#2B2118]">
-                  Welcome to Squad Maps
-                </h3>
-                <p className="mt-2 font-journal text-[14px] leading-relaxed text-[#5C4B3B]">
-                  No weekend memories are pinned yet. Drop the very first pin to start
-                  your shared journal.
-                </p>
-                <button
-                  type="button"
-                  onClick={onCreateFirstEntry}
-                  className="pixel-btn mt-4 bg-[#C96A4B] hover:bg-[#A64F34] px-4 py-2.5 font-pixel text-[11px] text-[#FFF7EF] cursor-pointer"
-                >
-                  + Pin First Entry
-                </button>
-              </>
-            ) : (
-              <>
-                <h3 className="font-pixel text-xs text-[#2B2118]">No pins here yet</h3>
-                <p className="mt-1.5 text-sm text-[#5C4B3B]">
-                  Try clearing your active filter to see every squad memory on the map.
-                </p>
-                <button
-                  type="button"
-                  onClick={onResetFilters}
-                  className="pixel-btn mt-4 bg-[#C96A4B] px-4 py-2 font-pixel text-[11px] text-[#FFF7EF] cursor-pointer"
-                >
-                  Show All Pins
-                </button>
-              </>
-            )}
-          </div>
+          )}
         </div>
       )}
 

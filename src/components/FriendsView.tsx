@@ -8,6 +8,7 @@ import {
   isSafePhotoUrl,
   sortEntriesChronologically,
 } from '../utils/format';
+import { ProgressivePhoto } from './ProgressivePhoto';
 import { SpriteIcon } from './SpriteIcon';
 
 interface FriendsViewProps {
@@ -86,7 +87,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           {/* Friend header card */}
           <section className="pixel-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="h-16 w-16 shrink-0 bg-[#F6ECDF] border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118] flex items-center justify-center">
+              <div className="h-16 w-16 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center">
                 <SpriteIcon
                   name={getAvatarSprite(selectedFriend.avatar_sprite)}
                   size={44}
@@ -94,7 +95,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 />
               </div>
               <div className="min-w-0">
-                <h1 className="font-pixel text-base text-[#2B2118] truncate">
+                <h1 className="font-sans text-lg font-bold tracking-tight text-[#2B2118] truncate">
                   {selectedFriend.display_name}
                 </h1>
                 {selectedFriend.bio && (
@@ -102,7 +103,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                     {selectedFriend.bio}
                   </p>
                 )}
-                <p className="mt-1.5 text-xs font-bold text-[#C96A4B] tabular-nums">
+                <p className="mt-1.5 font-sans text-xs font-semibold tracking-tight text-[#C96A4B] tabular-nums">
                   {formatEntriesCountLabel(selectedFriend.entries_count)}
                 </p>
               </div>
@@ -123,8 +124,8 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           {/* Personal chronological Entry Feed */}
           {friendEntries.length === 0 ? (
             <div className="pixel-card p-8 text-center">
-              <p className="font-pixel text-xs text-[#2B2118]">No entries yet</p>
-              <p className="mt-2 text-sm text-[#5C4B3B]">
+              <p className="font-sans text-sm font-bold tracking-tight text-[#2B2118]">No entries yet</p>
+              <p className="mt-1.5 font-sans text-xs text-[#5C4B3B]">
                 {selectedFriend.display_name} hasn&apos;t pinned any weekend memories yet.
               </p>
             </div>
@@ -140,50 +141,46 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                     className="pixel-card text-left overflow-hidden flex flex-col hover:translate-y-[-2px] transition-transform cursor-pointer"
                   >
                     {thumb && (
-                      <div className="aspect-[4/3] w-full overflow-hidden border-b-2 border-[#2B2118] bg-[#E8D9C5]">
-                        <img
-                          src={thumb}
-                          alt={entry.place_name}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
+                      <div className="aspect-[4/3] w-full overflow-hidden border-b border-[#D8CFC2] bg-[#E8DFD3]">
+                        <ProgressivePhoto src={thumb} alt={entry.place_name} />
                       </div>
                     )}
                     <div className="p-4 space-y-2 flex-1 flex flex-col">
-                      <div className="flex items-center gap-2 text-xs text-[#5C4B3B]">
-                        <SpriteIcon
-                          name={getCategorySprite(entry.category)}
-                          size={16}
-                          decorative
-                        />
-                        <span className="font-pixel text-[10px] text-[#2B2118]">
-                          {entry.category}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] px-1.5 py-0.5 font-pixel text-[9px] text-[#2B2118]">
+                          <SpriteIcon
+                            name={getCategorySprite(entry.category)}
+                            size={12}
+                            decorative
+                          />
+                          <span>{entry.category}</span>
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <SpriteIcon
-                          name={getWeatherSprite(entry.weather)}
-                          size={14}
-                          decorative
-                        />
-                        <span>{entry.weather}</span>
+                        <span className="inline-flex items-center gap-1 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] px-1.5 py-0.5 font-pixel text-[9px] text-[#5C4B3B]">
+                          <SpriteIcon
+                            name={getWeatherSprite(entry.weather)}
+                            size={12}
+                            decorative
+                          />
+                          <span>{entry.weather}</span>
+                        </span>
                       </div>
                       <h3 className="font-journal text-lg font-semibold text-[#2B2118] leading-snug">
                         {entry.title || entry.place_name}
                       </h3>
                       {entry.title && (
-                        <p className="text-xs font-semibold text-[#786756]">
+                        <p className="font-sans text-xs font-semibold tracking-tight text-[#786756]">
                           {entry.place_name}
                         </p>
                       )}
                       <p className="font-journal text-sm text-[#4A3B2D] leading-relaxed line-clamp-3 flex-1">
                         {entry.story}
                       </p>
-                      <div className="pt-2 border-t border-[#2B2118]/15 flex items-center justify-between text-xs text-[#786756] tabular-nums">
+                      <div className="pt-2 border-t border-[#D8CFC2] flex items-center justify-between font-sans text-[11px] tracking-tight text-[#786756] tabular-nums">
                         <span>
                           {formatEntryDate(entry.entry_date)} ·{' '}
                           {formatEntryTime(entry.entry_time)}
                         </span>
-                        <span className="font-pixel text-[10px] text-[#C96A4B]">
+                        <span className="font-pixel text-[9px] text-[#C96A4B]">
                           Open Pin →
                         </span>
                       </div>
@@ -203,10 +200,10 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       <div className="mx-auto max-w-5xl space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h1 className="font-pixel text-base sm:text-lg text-[#2B2118]">
+            <h1 className="font-sans text-xl font-bold tracking-tight text-[#2B2118]">
               The Squad
             </h1>
-            <p className="mt-1 text-sm text-[#5C4B3B] tabular-nums">
+            <p className="mt-0.5 font-sans text-xs tracking-tight text-[#786756] tabular-nums">
               {friends.length} {friends.length === 1 ? 'friend' : 'friends'} ·{' '}
               {formatEntriesCountLabel(entries.length)} shared
             </p>
@@ -238,11 +235,11 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
 
         {filteredFriends.length === 0 ? (
           <div className="pixel-card p-8 text-center space-y-2">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F6ECDF] border-2 border-[#2B2118]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
               <SpriteIcon name="ui/friends" size={28} decorative />
             </div>
-            <h2 className="font-pixel text-xs text-[#2B2118]">No squad cards yet</h2>
-            <p className="font-journal text-sm text-[#5C4B3B] max-w-sm mx-auto">
+            <h2 className="font-sans text-sm font-bold tracking-tight text-[#2B2118]">No squad cards yet</h2>
+            <p className="font-sans text-xs text-[#5C4B3B] max-w-sm mx-auto">
               {friends.length === 0
                 ? 'Invited friends will appear here as soon as they sign in with Google and save their profile.'
                 : 'No friends matched that search.'}
@@ -262,7 +259,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   onClick={() => onSelectFriend(friend.id)}
                   className="text-left flex items-start gap-3.5 group cursor-pointer"
                 >
-                  <span className="h-14 w-14 shrink-0 bg-[#F6ECDF] border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118] flex items-center justify-center group-hover:bg-[#F7E1AE] transition-colors">
+                  <span className="h-14 w-14 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center group-hover:bg-[#EFE2D2] transition-colors">
                     <SpriteIcon
                       name={getAvatarSprite(friend.avatar_sprite)}
                       size={38}
@@ -270,28 +267,28 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                     />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-pixel text-xs text-[#2B2118] truncate group-hover:text-[#C96A4B] transition-colors">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="font-sans text-[15px] font-bold tracking-tight text-[#2B2118] truncate group-hover:text-[#C96A4B] transition-colors">
                         {friend.display_name}
                       </h2>
                       {isMe && (
-                        <span className="text-[11px] font-semibold text-[#52704E]">
+                        <span className="font-sans text-[11px] font-semibold tracking-tight text-[#52704E]">
                           (You)
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs font-bold text-[#C96A4B] tabular-nums">
+                    <p className="mt-0.5 font-sans text-xs font-semibold tracking-tight text-[#C96A4B] tabular-nums">
                       {formatEntriesCountLabel(friend.entries_count)}
                     </p>
                     {friend.bio && (
-                      <p className="mt-1.5 font-journal text-[13.5px] leading-relaxed text-[#5C4B3B] line-clamp-2">
+                      <p className="mt-1.5 font-sans text-[13px] leading-relaxed text-[#5C4B3B] line-clamp-2">
                         {friend.bio}
                       </p>
                     )}
                   </div>
                 </button>
 
-                <div className="flex items-center gap-2 pt-3 border-t border-[#2B2118]/15">
+                <div className="flex items-center gap-2 pt-3 border-t border-[#D8CFC2]">
                   <button
                     type="button"
                     onClick={() => onSelectFriend(friend.id)}

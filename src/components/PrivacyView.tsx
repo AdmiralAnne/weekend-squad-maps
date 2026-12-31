@@ -35,15 +35,15 @@ export const PrivacyView: React.FC<PrivacyViewProps> = ({
 
         <article className="pixel-card p-5 sm:p-6 space-y-4">
           <div className="space-y-1">
-            <h1 className="font-pixel text-sm sm:text-base text-[#2B2118]">
+            <h1 className="font-sans text-lg font-bold tracking-tight text-[#2B2118]">
               Privacy
             </h1>
-            <p className="text-xs text-[#786756]">
+            <p className="font-sans text-xs tracking-tight text-[#786756]">
               Weekend Squad Maps · Last updated December 2026
             </p>
           </div>
 
-          <div className="border-t border-[#2B2118]/15 pt-4 space-y-3.5 font-journal text-[15px] leading-[1.7] text-[#3A2D21]">
+          <div className="border-t border-[#D8CFC2] pt-4 space-y-3.5 font-sans text-sm leading-[1.7] text-[#3A2D21]">
             <p>
               Weekend Squad Maps is a small, invite-only memory map shared by a close
               group of friends. We only store what is needed to run the journal:

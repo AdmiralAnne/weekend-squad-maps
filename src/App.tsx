@@ -27,14 +27,14 @@ import {
 } from './services/entriesService';
 import { getAvatarSprite } from './sprites/manifest';
 import {
-  ENTRY_CATEGORIES,
   type AppView,
   type AvatarSpriteKey,
-  type EntryCategory,
   type EntryDraftInput,
   type JournalEntry,
   type PublicProfile,
 } from './types';
+import { getAppMode } from './utils/demoMode';
+import { clearComposerDraft } from './utils/draftStorage';
 import { buildFriendsWithCounts, filterEntries } from './utils/format';
 
 function getInitialViewFromPath(): AppView {
@@ -45,7 +45,13 @@ function getInitialViewFromPath(): AppView {
 }
 
 export default function App() {
-  const isDemoMode = !isSupabaseConfigured;
+  const initialAppModeRef = useRef<ReturnType<typeof getAppMode> | null>(null);
+  if (initialAppModeRef.current === null) {
+    initialAppModeRef.current = getAppMode(window.location.search, isSupabaseConfigured);
+  }
+  const appMode = initialAppModeRef.current;
+  const isReadOnlyDemo = appMode === 'demo-readonly';
+  const isDemoMode = appMode !== 'live';
 
   const [view, setView] = useState<AppView>(() => getInitialViewFromPath());
   const [profiles, setProfiles] = useState<PublicProfile[]>([]);
@@ -55,15 +61,14 @@ export default function App() {
 
   // Auth & current user profile
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
-    isDemoMode ? getDemoCurrentUserId() : null
+    appMode === 'demo-local' ? getDemoCurrentUserId() : null
   );
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [inviteOnlyMessage, setInviteOnlyMessage] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [demoPillDismissed, setDemoPillDismissed] = useState(false);
 
-  // Map filters & selection
-  const [categoryFilter, setCategoryFilter] = useState<'All' | EntryCategory>('All');
+  // Map friend filter & selection
   const [friendFilterId, setFriendFilterId] = useState<string | null>(null);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [focusCoords, setFocusCoords] = useState<{
@@ -77,8 +82,10 @@ export default function App() {
     null
   );
 
-  // Composer editing state
+  // Composer editing & unsaved changes guard
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
+  const [composerDirty, setComposerDirty] = useState(false);
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<(() => void) | null>(null);
 
   // Delete confirmation modal
   const [entryToDelete, setEntryToDelete] = useState<JournalEntry | null>(null);
@@ -110,7 +117,7 @@ export default function App() {
   const reloadData = useCallback(async () => {
     setLoadError(null);
     try {
-      const data = await fetchAllPublicData();
+      const data = await fetchAllPublicData({ demoReadOnly: isReadOnlyDemo });
       setProfiles(data.profiles);
       setEntries(data.entries);
     } catch (err) {
@@ -120,7 +127,7 @@ export default function App() {
     } finally {
       setLoadingData(false);
     }
-  }, []);
+  }, [isReadOnlyDemo]);
 
   useEffect(() => {
     void reloadData();
@@ -129,10 +136,6 @@ export default function App() {
   // Read initial URL filters for shareable links
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const cat = params.get('category');
-    if (cat && ENTRY_CATEGORIES.includes(cat as EntryCategory)) {
-      setCategoryFilter(cat as EntryCategory);
-    }
     const friend = params.get('friend');
     if (friend) {
       setFriendFilterId(friend);
@@ -154,38 +157,55 @@ export default function App() {
 
   // Sync URL path & query string lightly when route, filters, or selected pin change
   useEffect(() => {
+    const demoSuffix = isReadOnlyDemo ? '?demo=true' : '';
     if (view === 'privacy') {
-      if (window.location.pathname !== '/privacy') {
-        window.history.pushState(null, '', '/privacy');
+      const target = `/privacy${demoSuffix}`;
+      if (`${window.location.pathname}${window.location.search}` !== target) {
+        window.history.pushState(null, '', target);
       }
       return;
     }
     if (view === 'credits') {
-      if (window.location.pathname !== '/credits') {
-        window.history.pushState(null, '', '/credits');
+      const target = `/credits${demoSuffix}`;
+      if (`${window.location.pathname}${window.location.search}` !== target) {
+        window.history.pushState(null, '', target);
       }
       return;
     }
     const params = new URLSearchParams();
-    if (categoryFilter !== 'All') params.set('category', categoryFilter);
+    if (isReadOnlyDemo) params.set('demo', 'true');
     if (friendFilterId) params.set('friend', friendFilterId);
     if (selectedEntryId && view === 'map') params.set('entry', selectedEntryId);
     const query = params.toString();
     const nextUrl = `/${query ? `?${query}` : ''}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [categoryFilter, friendFilterId, selectedEntryId, view]);
+  }, [friendFilterId, selectedEntryId, view, isReadOnlyDemo]);
 
-  // Listen to live Supabase Auth session changes
+  // Guard concurrent getSession + onAuthStateChange calls for first-time sign-ins
+  const authInFlightUserIdRef = useRef<string | null>(null);
+  const authResolvedUserIdRef = useRef<string | null>(null);
+
+  // Listen to live Supabase Auth session changes (skipped in read-only portfolio demo)
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
+    if (isReadOnlyDemo || !isSupabaseConfigured || !supabase) return;
 
     const handleSessionUser = async (user: NonNullable<Parameters<typeof ensureProfileForSignedInUser>[0]> | null) => {
       if (!user) {
+        authInFlightUserIdRef.current = null;
+        authResolvedUserIdRef.current = null;
         setCurrentUserId(null);
         return;
       }
+      if (
+        authResolvedUserIdRef.current === user.id ||
+        authInFlightUserIdRef.current === user.id
+      ) {
+        return;
+      }
+      authInFlightUserIdRef.current = user.id;
       try {
         const profile = await ensureProfileForSignedInUser(user);
+        authResolvedUserIdRef.current = profile.id;
         setCurrentUserId(profile.id);
         setInviteOnlyMessage(null);
         setProfiles((prev) => {
@@ -193,6 +213,7 @@ export default function App() {
           return [...prev, profile];
         });
       } catch (err) {
+        authResolvedUserIdRef.current = null;
         if (err instanceof InviteOnlyError) {
           setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
           setSignInModalOpen(true);
@@ -202,6 +223,10 @@ export default function App() {
           showToast(
             err instanceof Error ? err.message : 'Could not complete profile setup.'
           );
+        }
+      } finally {
+        if (authInFlightUserIdRef.current === user.id) {
+          authInFlightUserIdRef.current = null;
         }
       }
     };
@@ -219,7 +244,7 @@ export default function App() {
     return () => {
       listener.subscription.unsubscribe();
     };
-  }, [showToast]);
+  }, [showToast, isReadOnlyDemo]);
 
   const currentProfile = useMemo(
     () => profiles.find((p) => p.id === currentUserId) ?? null,
@@ -234,10 +259,10 @@ export default function App() {
   const filteredEntries = useMemo(
     () =>
       filterEntries(entries, {
-        category: categoryFilter,
+        category: 'All',
         friendId: friendFilterId,
       }),
-    [entries, categoryFilter, friendFilterId]
+    [entries, friendFilterId]
   );
 
   const activeFriendFilter = useMemo(
@@ -256,13 +281,42 @@ export default function App() {
     setFocusCoords({ lat: entry.lat, lng: entry.lng, key: Date.now() });
   }, []);
 
+  const requestLeaveComposer = useCallback(
+    (action: () => void) => {
+      if (view === 'compose' && composerDirty) {
+        setPendingLeaveAction(() => action);
+        return;
+      }
+      action();
+    },
+    [view, composerDirty]
+  );
+
+  const handleConfirmDiscard = () => {
+    if (!editingEntry) {
+      clearComposerDraft();
+    }
+    setComposerDirty(false);
+    const nextAction = pendingLeaveAction;
+    setPendingLeaveAction(null);
+    nextAction?.();
+  };
+
   const handleOpenNewEntry = () => {
+    if (isReadOnlyDemo) {
+      showToast('DEMO MODE is read-only — explore pins & filters freely!');
+      return;
+    }
     setEditingEntry(null);
     setSelectedEntryId(null);
     setView('compose');
   };
 
   const handleEditEntry = (entry: JournalEntry) => {
+    if (isReadOnlyDemo) {
+      showToast('DEMO MODE is read-only — editing is disabled.');
+      return;
+    }
     setEditingEntry(entry);
     setSelectedEntryId(null);
     setView('compose');
@@ -271,7 +325,11 @@ export default function App() {
   const handleStartGoogleSignIn = async () => {
     if (isDemoMode) {
       setSignInModalOpen(false);
-      showToast('You are exploring in Demo Mode.');
+      showToast(
+        isReadOnlyDemo
+          ? 'DEMO MODE is read-only — sign in is disabled for visitors.'
+          : 'You are exploring in Demo Mode.'
+      );
       return;
     }
     try {
@@ -303,7 +361,11 @@ export default function App() {
     try {
       let saved: JournalEntry;
       if (editingId) {
-        saved = await updateEntry(currentUserId, editingId, draft);
+        const previousPhotoUrls =
+          editingEntry?.id === editingId
+            ? editingEntry.photo_urls
+            : entries.find((item) => item.id === editingId)?.photo_urls;
+        saved = await updateEntry(currentUserId, editingId, draft, previousPhotoUrls);
         showToast('Entry updated.');
       } else {
         saved = await createEntry(currentUserId, draft);
@@ -312,7 +374,7 @@ export default function App() {
 
       await reloadData();
       setEditingEntry(null);
-      setCategoryFilter('All');
+      setComposerDirty(false);
       setFriendFilterId(null);
       setView('map');
       setSelectedEntryId(saved.id);
@@ -331,7 +393,7 @@ export default function App() {
     if (!entryToDelete || !currentUserId) return;
     setDeleting(true);
     try {
-      await deleteEntry(currentUserId, entryToDelete.id);
+      await deleteEntry(currentUserId, entryToDelete.id, entryToDelete.photo_urls);
       setEntries((prev) => prev.filter((item) => item.id !== entryToDelete.id));
       if (selectedEntryId === entryToDelete.id) setSelectedEntryId(null);
       setEntryToDelete(null);
@@ -412,13 +474,11 @@ export default function App() {
 
   const handleOpenFriendOnMap = (friendId: string) => {
     setFriendFilterId(friendId);
-    setCategoryFilter('All');
     setSelectedEntryId(null);
     setView('map');
   };
 
   const handleOpenEntryFromFeed = (entry: JournalEntry) => {
-    setCategoryFilter('All');
     setFriendFilterId(null);
     setView('map');
     setSelectedEntryId(entry.id);
@@ -428,14 +488,17 @@ export default function App() {
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#F3E9DC] text-[#2B2118]">
       {/* Compact fixed Top Bar (54px) */}
-      <header className="fixed inset-x-0 top-0 z-[950] h-[54px] bg-[#FFF7EF] border-b-2 border-[#2B2118] px-3 sm:px-4">
+      <header className="fixed inset-x-0 top-0 z-[950] h-[54px] bg-[#FFF7EF] border-b border-[#D8CFC2] px-3 sm:px-4">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => {
-              setView('map');
-              setSelectedEntryId(null);
-            }}
+            onClick={() =>
+              requestLeaveComposer(() => {
+                setEditingEntry(null);
+                setView('map');
+                setSelectedEntryId(null);
+              })
+            }
             className="flex items-center gap-2 text-left whitespace-nowrap shrink-0 cursor-pointer"
           >
             <SpriteIcon name="pins/home" size={22} decorative />
@@ -445,50 +508,58 @@ export default function App() {
             </span>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isDemoMode && !demoPillDismissed && (
               <button
                 type="button"
                 onClick={() => setDemoPillDismissed(true)}
                 aria-label="Dismiss Demo Mode notice"
-                className="inline-flex items-center gap-1.5 bg-[#F7E1AE] border-2 border-[#2B2118] px-2 py-1 text-[10px] font-bold text-[#2B2118] shadow-[1px_1px_0_#2B2118] whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#F2CE74]"
+                className="inline-flex items-center gap-1 bg-[#F7E1AE] border border-[#D8CFC2] rounded-[2px] px-2 py-1 font-pixel text-[9px] uppercase tracking-wide text-[#2B2118] whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#F2CE74]"
               >
-                <span>Demo Mode</span>
-                <SpriteIcon name="ui/close" size={10} decorative />
+                <span>DEMO MODE</span>
+                <SpriteIcon name="ui/close" size={9} decorative />
               </button>
             )}
 
-            <PWAInstallButton compact />
+            <PWAInstallButton compact subtle={Boolean(currentProfile)} />
+
+            <button
+              type="button"
+              onClick={() => void handleShareLink()}
+              aria-label="Share map link"
+              title="Share link"
+              className="pixel-btn inline-flex items-center justify-center bg-[#FFF7EF] hover:bg-[#F5ECE0] h-[36px] w-[36px] shrink-0 cursor-pointer"
+            >
+              <SpriteIcon name="ui/share" size={16} decorative />
+            </button>
 
             {currentProfile ? (
               <button
                 type="button"
                 onClick={() => setProfileModalOpen(true)}
                 aria-label={`Open profile for ${currentProfile.display_name}`}
-                className="pixel-btn inline-flex items-center gap-1.5 bg-[#F6ECDF] px-2 py-1 min-h-[36px] whitespace-nowrap shrink-0 cursor-pointer"
+                title={currentProfile.display_name}
+                className="pixel-btn inline-flex items-center justify-center bg-[#F5ECE0] hover:bg-[#EFE2D2] h-[36px] w-[36px] shrink-0 cursor-pointer"
               >
                 <SpriteIcon
                   name={getAvatarSprite(currentProfile.avatar_sprite)}
-                  size={20}
+                  size={22}
                   decorative
                 />
-                <span className="hidden sm:inline text-xs font-bold text-[#2B2118] max-w-[100px] truncate">
-                  {currentProfile.display_name}
-                </span>
               </button>
-            ) : (
+            ) : !isReadOnlyDemo ? (
               <button
                 type="button"
                 onClick={() => {
                   setInviteOnlyMessage(null);
                   setSignInModalOpen(true);
                 }}
-                className="pixel-btn inline-flex items-center gap-1.5 bg-[#C96A4B] px-2.5 py-1.5 font-pixel text-[10px] text-[#FFF7EF] min-h-[36px] whitespace-nowrap shrink-0 cursor-pointer"
+                className="pixel-btn inline-flex items-center gap-1.5 bg-[#C96A4B] hover:bg-[#A64F34] px-2.5 py-1.5 font-pixel text-[10px] text-[#FFF7EF] min-h-[36px] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <SpriteIcon name="ui/user" size={14} decorative />
                 <span>Sign In</span>
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       </header>
@@ -498,17 +569,21 @@ export default function App() {
         {loadingData ? (
           <div className="flex h-full items-center justify-center p-4">
             <div className="pixel-card px-6 py-5 text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F6ECDF] border-2 border-[#2B2118]">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
                 <SpriteIcon name="ui/map" size={28} decorative />
               </div>
-              <p className="font-pixel text-xs text-[#2B2118]">Opening the journal...</p>
+              <p className="font-sans text-xs font-semibold tracking-tight text-[#5C4B3B]">
+                Opening the journal...
+              </p>
             </div>
           </div>
         ) : loadError ? (
           <div className="flex h-full items-center justify-center p-4">
             <div className="pixel-card max-w-sm p-6 text-center space-y-3">
-              <h1 className="font-pixel text-sm text-[#A64F34]">Could not load map</h1>
-              <p className="text-sm text-[#5C4B3B]">{loadError}</p>
+              <h1 className="font-sans text-base font-bold tracking-tight text-[#A64F34]">
+                Could not load map
+              </h1>
+              <p className="font-sans text-sm text-[#5C4B3B]">{loadError}</p>
               <button
                 type="button"
                 onClick={() => void reloadData()}
@@ -524,17 +599,10 @@ export default function App() {
               entries={filteredEntries}
               allEntriesCount={entries.length}
               selectedEntryId={selectedEntryId}
-              categoryFilter={categoryFilter}
               activeFriend={activeFriendFilter}
               focusCoords={focusCoords}
               onSelectEntry={handleSelectEntry}
-              onChangeCategory={setCategoryFilter}
               onClearFriendFilter={() => setFriendFilterId(null)}
-              onResetFilters={() => {
-                setCategoryFilter('All');
-                setFriendFilterId(null);
-              }}
-              onShareLink={() => void handleShareLink()}
               onCreateFirstEntry={handleOpenNewEntry}
               onNotify={showToast}
             />
@@ -562,12 +630,15 @@ export default function App() {
               setInviteOnlyMessage(null);
               setSignInModalOpen(true);
             }}
-            onCancel={() => {
-              setEditingEntry(null);
-              setView('map');
-            }}
+            onCancel={() =>
+              requestLeaveComposer(() => {
+                setEditingEntry(null);
+                setView('map');
+              })
+            }
             onSubmit={handleSaveEntry}
             onNotify={showToast}
+            onDirtyChange={setComposerDirty}
           />
         ) : view === 'credits' ? (
           <CreditsInfoView
@@ -594,62 +665,77 @@ export default function App() {
         )}
       </main>
 
-      {/* Thumb-friendly Bottom Navigation Bar (62px) */}
+      {/* Unified warm-cream Bottom Navigation Bar (62px) */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-[950] h-[62px] bg-[#FFF7EF] border-t-2 border-[#2B2118] px-2 pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-[950] h-[62px] bg-[#FFF7EF] border-t border-[#D8CFC2] px-3 pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto grid h-full max-w-xl grid-cols-3 items-center gap-2 py-1.5">
+        <div className="mx-auto grid h-full max-w-md grid-cols-3 items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setEditingEntry(null);
-              setView('map');
-            }}
+            onClick={() =>
+              requestLeaveComposer(() => {
+                setEditingEntry(null);
+                setView('map');
+              })
+            }
             aria-current={view === 'map' ? 'page' : undefined}
-            className={`pixel-btn h-full min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 cursor-pointer ${
+            className={`relative h-[48px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 rounded-[2px] transition-colors cursor-pointer ${
               view === 'map'
-                ? 'bg-[#F7E1AE] text-[#2B2118]'
-                : 'bg-[#FFFDF9] text-[#5C4B3B]'
+                ? 'text-[#2B2118] bg-[#F5ECE0]/70'
+                : 'text-[#786756] hover:text-[#2B2118] hover:bg-[#F5ECE0]/45'
             }`}
           >
             <SpriteIcon name="ui/map" size={18} decorative />
             <span className="font-pixel text-[10px] whitespace-nowrap">Map</span>
+            {view === 'map' && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 left-1/2 -translate-x-1/2 h-[2px] w-8 bg-[#C96A4B]"
+              />
+            )}
           </button>
+
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={handleOpenNewEntry}
+              aria-current={view === 'compose' ? 'page' : undefined}
+              className={`pixel-btn -translate-y-1.5 inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 h-[44px] min-w-[96px] sm:min-w-[118px] cursor-pointer ${
+                view === 'compose'
+                  ? 'bg-[#A64F34] text-[#FFF7EF]'
+                  : 'bg-[#C96A4B] hover:bg-[#A64F34] text-[#FFF7EF]'
+              }`}
+            >
+              <SpriteIcon name="ui/plus" size={14} decorative />
+              <span className="font-pixel text-[10px] whitespace-nowrap">New</span>
+            </button>
+          </div>
 
           <button
             type="button"
-            onClick={handleOpenNewEntry}
-            aria-current={view === 'compose' ? 'page' : undefined}
-            className={`pixel-btn h-full min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 cursor-pointer ${
-              view === 'compose'
-                ? 'bg-[#A64F34] text-[#FFF7EF]'
-                : 'bg-[#C96A4B] text-[#FFF7EF]'
-            }`}
-          >
-            <SpriteIcon name="ui/plus" size={16} decorative />
-            <span className="font-pixel text-[10px] whitespace-nowrap">
-              <span className="sm:hidden">New</span>
-              <span className="hidden sm:inline">New Entry</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingEntry(null);
-              setSelectedEntryId(null);
-              setView('friends');
-            }}
+            onClick={() =>
+              requestLeaveComposer(() => {
+                setEditingEntry(null);
+                setSelectedEntryId(null);
+                setView('friends');
+              })
+            }
             aria-current={view === 'friends' ? 'page' : undefined}
-            className={`pixel-btn h-full min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-2 cursor-pointer ${
+            className={`relative h-[48px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 rounded-[2px] transition-colors cursor-pointer ${
               view === 'friends'
-                ? 'bg-[#F7E1AE] text-[#2B2118]'
-                : 'bg-[#FFFDF9] text-[#5C4B3B]'
+                ? 'text-[#2B2118] bg-[#F5ECE0]/70'
+                : 'text-[#786756] hover:text-[#2B2118] hover:bg-[#F5ECE0]/45'
             }`}
           >
             <SpriteIcon name="ui/friends" size={18} decorative />
             <span className="font-pixel text-[10px] whitespace-nowrap">Friends</span>
+            {view === 'friends' && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 left-1/2 -translate-x-1/2 h-[2px] w-8 bg-[#C96A4B]"
+              />
+            )}
           </button>
         </div>
       </nav>
@@ -692,6 +778,21 @@ export default function App() {
         busy={deleting}
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setEntryToDelete(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(pendingLeaveAction)}
+        title="Discard unsaved changes?"
+        message={
+          editingEntry
+            ? 'Your edits have not been saved yet. Leave and discard them?'
+            : 'Your draft entry has not been pinned yet. Discard it and leave?'
+        }
+        confirmLabel="Discard"
+        cancelLabel="Keep Writing"
+        destructive
+        onConfirm={handleConfirmDiscard}
+        onCancel={() => setPendingLeaveAction(null)}
       />
 
       {toast && (

@@ -15,6 +15,14 @@ import {
   type JournalEntry,
 } from '../types';
 import {
+  clearComposerDraft,
+  hasMeaningfulDraftContent,
+  isEditEntryDirty,
+  loadComposerDraft,
+  saveComposerDraft,
+  type ComposerDraftData,
+} from '../utils/draftStorage';
+import {
   formatCompressionBadge,
   getNowTimeInput,
   getTodayDateInput,
@@ -23,6 +31,7 @@ import {
 } from '../utils/format';
 import { requestCurrentLocation } from '../utils/geolocation';
 import { compressPhotoFile } from '../utils/imageCompress';
+import { resolveMapTileConfig } from '../utils/mapTiles';
 import { buildSpriteMarkerImgHtml, SpriteIcon } from './SpriteIcon';
 
 interface EntryComposerProps {
@@ -32,9 +41,10 @@ interface EntryComposerProps {
   onCancel: () => void;
   onSubmit: (draft: EntryDraftInput, editingId: string | null) => Promise<void>;
   onNotify: (message: string, durationMs?: number) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-const DEFAULT_PIN: [number, number] = [45.519, -122.679];
+const DEFAULT_PIN: [number, number] = [17.4239, 78.4738];
 
 export const EntryComposer: React.FC<EntryComposerProps> = ({
   editingEntry,
@@ -43,27 +53,51 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   onCancel,
   onSubmit,
   onNotify,
+  onDirtyChange,
 }) => {
-  const [step, setStep] = useState<1 | 2>(editingEntry ? 2 : 1);
-  const [lat, setLat] = useState<number>(editingEntry?.lat ?? DEFAULT_PIN[0]);
-  const [lng, setLng] = useState<number>(editingEntry?.lng ?? DEFAULT_PIN[1]);
-  const [hasChosenLocation, setHasChosenLocation] = useState<boolean>(Boolean(editingEntry));
+  const initialDraftRef = useRef<ComposerDraftData | null | undefined>(undefined);
+  if (initialDraftRef.current === undefined) {
+    initialDraftRef.current = editingEntry ? null : loadComposerDraft();
+  }
+  const restoredDraft = initialDraftRef.current;
 
-  const [placeName, setPlaceName] = useState<string>(editingEntry?.place_name ?? '');
-  const [title, setTitle] = useState<string>(editingEntry?.title ?? '');
-  const [story, setStory] = useState<string>(editingEntry?.story ?? '');
+  const [step, setStep] = useState<1 | 2>(editingEntry ? 2 : 1);
+  const [lat, setLat] = useState<number>(
+    editingEntry?.lat ?? restoredDraft?.lat ?? DEFAULT_PIN[0]
+  );
+  const [lng, setLng] = useState<number>(
+    editingEntry?.lng ?? restoredDraft?.lng ?? DEFAULT_PIN[1]
+  );
+  const [hasChosenLocation, setHasChosenLocation] = useState<boolean>(
+    Boolean(editingEntry) || Boolean(restoredDraft?.hasChosenLocation)
+  );
+
+  const [placeName, setPlaceName] = useState<string>(
+    editingEntry?.place_name ?? restoredDraft?.placeName ?? ''
+  );
+  const [title, setTitle] = useState<string>(
+    editingEntry?.title ?? restoredDraft?.title ?? ''
+  );
+  const [story, setStory] = useState<string>(
+    editingEntry?.story ?? restoredDraft?.story ?? ''
+  );
   const [entryDate, setEntryDate] = useState<string>(
-    editingEntry?.entry_date ?? getTodayDateInput()
+    editingEntry?.entry_date ??
+      (restoredDraft?.entryDate || getTodayDateInput())
   );
   const [entryTime, setEntryTime] = useState<string>(
-    editingEntry?.entry_time ? editingEntry.entry_time.slice(0, 5) : getNowTimeInput()
+    editingEntry?.entry_time
+      ? editingEntry.entry_time.slice(0, 5)
+      : restoredDraft?.entryTime || getNowTimeInput()
   );
   const [weather, setWeather] = useState<EntryWeather>(
-    (editingEntry?.weather as EntryWeather) ?? 'Sunny'
+    (editingEntry?.weather as EntryWeather) ?? restoredDraft?.weather ?? 'Sunny'
   );
   const [category, setCategory] = useState<EntryCategory>(
-    (editingEntry?.category as EntryCategory) ?? 'Hangout'
+    (editingEntry?.category as EntryCategory) ?? restoredDraft?.category ?? 'Hangout'
   );
+  const [draftRestored, setDraftRestored] = useState<boolean>(Boolean(restoredDraft));
+  const [draftSavedNotice, setDraftSavedNotice] = useState<boolean>(Boolean(restoredDraft));
 
   // Existing photo URLs (when editing) + newly compressed uploads
   const [existingPhotos, setExistingPhotos] = useState<string[]>(
@@ -91,26 +125,152 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reset form if switching between create and edit modes
+  // Reset form only when switching between create and a different edit target
+  const prevEditingIdRef = useRef<string | null>(editingEntry?.id ?? null);
   useEffect(() => {
+    const nextId = editingEntry?.id ?? null;
+    if (prevEditingIdRef.current === nextId) return;
+    prevEditingIdRef.current = nextId;
+
+    const draft = editingEntry ? null : loadComposerDraft();
     setStep(editingEntry ? 2 : 1);
-    setLat(editingEntry?.lat ?? DEFAULT_PIN[0]);
-    setLng(editingEntry?.lng ?? DEFAULT_PIN[1]);
-    setHasChosenLocation(Boolean(editingEntry));
-    setPlaceName(editingEntry?.place_name ?? '');
-    setTitle(editingEntry?.title ?? '');
-    setStory(editingEntry?.story ?? '');
-    setEntryDate(editingEntry?.entry_date ?? getTodayDateInput());
+    setLat(editingEntry?.lat ?? draft?.lat ?? DEFAULT_PIN[0]);
+    setLng(editingEntry?.lng ?? draft?.lng ?? DEFAULT_PIN[1]);
+    setHasChosenLocation(Boolean(editingEntry) || Boolean(draft?.hasChosenLocation));
+    setPlaceName(editingEntry?.place_name ?? draft?.placeName ?? '');
+    setTitle(editingEntry?.title ?? draft?.title ?? '');
+    setStory(editingEntry?.story ?? draft?.story ?? '');
+    setEntryDate(editingEntry?.entry_date ?? (draft?.entryDate || getTodayDateInput()));
     setEntryTime(
-      editingEntry?.entry_time ? editingEntry.entry_time.slice(0, 5) : getNowTimeInput()
+      editingEntry?.entry_time
+        ? editingEntry.entry_time.slice(0, 5)
+        : draft?.entryTime || getNowTimeInput()
     );
-    setWeather((editingEntry?.weather as EntryWeather) ?? 'Sunny');
-    setCategory((editingEntry?.category as EntryCategory) ?? 'Hangout');
+    setWeather((editingEntry?.weather as EntryWeather) ?? draft?.weather ?? 'Sunny');
+    setCategory((editingEntry?.category as EntryCategory) ?? draft?.category ?? 'Hangout');
+    setDraftRestored(Boolean(draft));
+    setDraftSavedNotice(Boolean(draft));
     setExistingPhotos(editingEntry?.photo_urls?.filter(isSafePhotoUrl) ?? []);
     setNewPhotos([]);
     setFormError(null);
     setLocationHint(null);
   }, [editingEntry]);
+
+  // Autosave in-progress new entry drafts to localStorage
+  useEffect(() => {
+    if (editingEntry || requiresAuth) return;
+    const meaningful = hasMeaningfulDraftContent({ placeName, title, story });
+    if (!meaningful) {
+      clearComposerDraft();
+      setDraftSavedNotice(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      saveComposerDraft({
+        placeName,
+        title,
+        story,
+        entryDate,
+        entryTime,
+        weather,
+        category,
+        lat,
+        lng,
+        hasChosenLocation,
+        updatedAt: Date.now(),
+      });
+      setDraftSavedNotice(true);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [
+    editingEntry,
+    requiresAuth,
+    placeName,
+    title,
+    story,
+    entryDate,
+    entryTime,
+    weather,
+    category,
+    lat,
+    lng,
+    hasChosenLocation,
+  ]);
+
+  // Report unsaved/dirty status so App.tsx can guard tab navigation cleanly
+  useEffect(() => {
+    if (!onDirtyChange) return;
+    if (requiresAuth) {
+      onDirtyChange(false);
+      return;
+    }
+    const dirty = editingEntry
+      ? isEditEntryDirty(editingEntry, {
+          placeName,
+          title,
+          story,
+          entryDate,
+          entryTime,
+          weather,
+          category,
+          lat,
+          lng,
+          existingPhotos,
+          newPhotoCount: newPhotos.length,
+        })
+      : hasMeaningfulDraftContent({
+          placeName,
+          title,
+          story,
+          newPhotoCount: newPhotos.length,
+        });
+    onDirtyChange(dirty);
+  }, [
+    onDirtyChange,
+    requiresAuth,
+    editingEntry,
+    placeName,
+    title,
+    story,
+    entryDate,
+    entryTime,
+    weather,
+    category,
+    lat,
+    lng,
+    existingPhotos,
+    newPhotos.length,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
+
+  const handleDiscardRestoredDraft = () => {
+    clearComposerDraft();
+    setDraftRestored(false);
+    setDraftSavedNotice(false);
+    setStep(1);
+    setLat(DEFAULT_PIN[0]);
+    setLng(DEFAULT_PIN[1]);
+    setHasChosenLocation(false);
+    setPlaceName('');
+    setTitle('');
+    setStory('');
+    setEntryDate(getTodayDateInput());
+    setEntryTime(getNowTimeInput());
+    setWeather('Sunny');
+    setCategory('Hangout');
+    setNewPhotos((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+    setFormError(null);
+    setLocationHint(null);
+    onNotify('Draft discarded.');
+  };
 
   // Clean up blob preview URLs on unmount
   useEffect(() => {
@@ -139,8 +299,9 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
       attributionControl: true,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+    const tileConfig = resolveMapTileConfig();
+    L.tileLayer(tileConfig.url, {
+      attribution: tileConfig.attribution,
       maxZoom: 19,
     }).addTo(map);
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
@@ -238,12 +399,12 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     return (
       <div className="h-full overflow-y-auto px-4 pt-20 pb-24 flex items-center justify-center">
         <div className="pixel-card-lg max-w-md w-full p-6 text-center space-y-4">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center bg-[#F6ECDF] border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118]">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
             <SpriteIcon name="ui/lock" size={34} decorative />
           </div>
           <div className="space-y-2">
-            <h1 className="font-pixel text-sm text-[#2B2118]">Sign in to write</h1>
-            <p className="font-journal text-[15px] leading-relaxed text-[#5C4B3B]">
+            <h1 className="font-sans text-base font-bold tracking-tight text-[#2B2118]">Sign in to write</h1>
+            <p className="font-sans text-sm leading-relaxed text-[#5C4B3B]">
               Anyone with the link can browse our memories, and invited friends can sign in
               with Google to pin new stories and photos.
             </p>
@@ -391,6 +552,12 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
         },
         editingEntry?.id ?? null
       );
+      if (!editingEntry) {
+        clearComposerDraft();
+        setDraftRestored(false);
+        setDraftSavedNotice(false);
+      }
+      onDirtyChange?.(false);
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : 'Something went wrong while saving.'
@@ -406,13 +573,16 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
         {/* Step header */}
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="font-pixel text-sm sm:text-base text-[#2B2118]">
+            <h1 className="font-sans text-lg font-bold tracking-tight text-[#2B2118]">
               {editingEntry ? 'Edit Entry' : 'New Entry'}
             </h1>
-            <p className="mt-0.5 text-xs text-[#786756]">
+            <p className="mt-0.5 font-sans text-xs tracking-tight text-[#786756]">
               {step === 1
                 ? 'Step 1 of 2 · Drop a pin using GPS, search, or tap the map'
                 : 'Step 2 of 2 · Capture the memory in your journal'}
+              {!editingEntry && draftSavedNotice && (
+                <span className="ml-2 text-[#52704E]">· Draft saved</span>
+              )}
             </p>
           </div>
           <button
@@ -424,15 +594,34 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
           </button>
         </div>
 
+        {!editingEntry && draftRestored && (
+          <div
+            role="status"
+            data-testid="draft-restored-banner"
+            className="flex items-center justify-between gap-3 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] px-3.5 py-2"
+          >
+            <span className="font-sans text-xs tracking-tight text-[#5C4B3B]">
+              Restored your saved draft.
+            </span>
+            <button
+              type="button"
+              onClick={handleDiscardRestoredDraft}
+              className="font-pixel text-[10px] text-[#A64F34] hover:underline shrink-0 cursor-pointer"
+            >
+              Discard
+            </button>
+          </div>
+        )}
+
         {/* Step switcher tabs */}
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => setStep(1)}
-            className={`pixel-btn py-2.5 px-3 font-pixel text-[11px] min-h-[44px] cursor-pointer ${
+            className={`py-2.5 px-3 font-pixel text-[11px] min-h-[44px] cursor-pointer ${
               step === 1
-                ? 'bg-[#2B2118] text-[#FFF7EF]'
-                : 'bg-[#FFF7EF] text-[#2B2118]'
+                ? 'pixel-btn bg-[#2B2118] text-[#FFF7EF]'
+                : 'chip-inactive'
             }`}
           >
             1. Pin Location
@@ -440,10 +629,10 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
           <button
             type="button"
             onClick={() => setStep(2)}
-            className={`pixel-btn py-2.5 px-3 font-pixel text-[11px] min-h-[44px] cursor-pointer ${
+            className={`py-2.5 px-3 font-pixel text-[11px] min-h-[44px] cursor-pointer ${
               step === 2
-                ? 'bg-[#2B2118] text-[#FFF7EF]'
-                : 'bg-[#FFF7EF] text-[#2B2118]'
+                ? 'pixel-btn bg-[#2B2118] text-[#FFF7EF]'
+                : 'chip-inactive'
             }`}
           >
             2. Write Story
@@ -477,10 +666,10 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               </span>
             </button>
 
-            <div className="flex items-center gap-3 text-xs text-[#786756]">
-              <span className="h-[1px] flex-1 bg-[#2B2118]/20" />
+            <div className="flex items-center gap-3 font-sans text-xs tracking-tight text-[#786756]">
+              <span className="h-[1px] flex-1 bg-[#D8CFC2]" />
               <span>or log retroactively / at home</span>
-              <span className="h-[1px] flex-1 bg-[#2B2118]/20" />
+              <span className="h-[1px] flex-1 bg-[#D8CFC2]" />
             </div>
 
             {/* Mode 2: Free Nominatim search */}
@@ -533,13 +722,13 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
             {/* Interactive draggable mini map */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#5C4B3B]">
+              <div className="flex items-center justify-between font-sans text-xs tracking-tight text-[#5C4B3B]">
                 <span className="font-semibold">Tap anywhere or drag the pin</span>
                 <span className="tabular-nums text-[#786756]">
                   {lat.toFixed(4)}, {lng.toFixed(4)}
                 </span>
               </div>
-              <div className="border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118] overflow-hidden">
+              <div className="border border-[#D8CFC2] rounded-[2px] overflow-hidden">
                 <div
                   ref={mapDivRef}
                   data-testid="composer-mini-map"
@@ -567,15 +756,15 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
             {formError && (
               <div
                 role="alert"
-                className="bg-[#F7DDD3] border-2 border-[#2B2118] px-3.5 py-2.5 text-sm font-medium text-[#7A301B]"
+                className="bg-[#F7DDD3] border border-[#D49B87] rounded-[2px] px-3.5 py-2.5 text-sm font-medium text-[#7A301B]"
               >
                 {formError}
               </div>
             )}
 
             {/* Compact selected pin summary */}
-            <div className="flex items-center justify-between gap-2 bg-[#F6ECDF] border-2 border-[#2B2118] px-3 py-2">
-              <div className="flex items-center gap-2 text-xs text-[#5C4B3B] min-w-0">
+            <div className="flex items-center justify-between gap-2 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] px-3 py-2">
+              <div className="flex items-center gap-2 font-sans text-xs tracking-tight text-[#5C4B3B] min-w-0">
                 <SpriteIcon name="ui/pin" size={16} decorative />
                 <span className="tabular-nums truncate">
                   Pinned at {lat.toFixed(4)}, {lng.toFixed(4)}
@@ -655,7 +844,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
             {/* Category selector chips */}
             <div>
-              <span className="block text-xs font-bold text-[#2B2118] mb-2">Category</span>
+              <span className="block font-sans text-xs font-bold tracking-tight text-[#2B2118] mb-2">Category</span>
               <div className="flex flex-wrap gap-2">
                 {ENTRY_CATEGORIES.map((item) => {
                   const active = category === item;
@@ -665,10 +854,10 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                       type="button"
                       onClick={() => setCategory(item)}
                       aria-pressed={active}
-                      className={`pixel-btn inline-flex items-center gap-1.5 px-3 py-2 font-pixel text-[10px] min-h-[40px] cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 font-pixel text-[10px] min-h-[40px] cursor-pointer ${
                         active
-                          ? 'bg-[#C96A4B] text-[#FFF7EF]'
-                          : 'bg-[#FFFDF9] text-[#2B2118]'
+                          ? 'pixel-btn bg-[#C96A4B] text-[#FFF7EF]'
+                          : 'chip-inactive'
                       }`}
                     >
                       <SpriteIcon name={getCategorySprite(item)} size={16} decorative />
@@ -681,7 +870,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
             {/* Weather selector chips */}
             <div>
-              <span className="block text-xs font-bold text-[#2B2118] mb-2">Weather / Vibe</span>
+              <span className="block font-sans text-xs font-bold tracking-tight text-[#2B2118] mb-2">Weather / Vibe</span>
               <div className="flex flex-wrap gap-2">
                 {ENTRY_WEATHERS.map((item) => {
                   const active = weather === item;
@@ -691,10 +880,10 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                       type="button"
                       onClick={() => setWeather(item)}
                       aria-pressed={active}
-                      className={`pixel-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold min-h-[40px] cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 font-pixel text-[10px] min-h-[40px] cursor-pointer ${
                         active
-                          ? 'bg-[#D9A441] text-[#2B2118]'
-                          : 'bg-[#FFFDF9] text-[#2B2118]'
+                          ? 'pixel-btn bg-[#D9A441] text-[#2B2118]'
+                          : 'chip-inactive'
                       }`}
                     >
                       <SpriteIcon name={getWeatherSprite(item)} size={16} decorative />
@@ -751,7 +940,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                   {existingPhotos.map((url, idx) => (
                     <div
                       key={`existing-${idx}`}
-                      className="bg-[#FFFDF9] border-2 border-[#2B2118] p-1.5 shadow-[2px_2px_0_#2B2118] space-y-1.5"
+                      className="bg-[#FFFDF9] border border-[#D8CFC2] rounded-[2px] p-1.5 space-y-1.5"
                     >
                       <div className="relative aspect-[4/3] overflow-hidden bg-[#E8D9C5]">
                         <img
@@ -769,14 +958,14 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                           <SpriteIcon name="ui/close" size={12} decorative />
                         </button>
                       </div>
-                      <div className="text-[11px] text-[#786756] truncate">Saved photo</div>
+                      <div className="font-sans text-[11px] tracking-tight text-[#786756] truncate">Saved photo</div>
                     </div>
                   ))}
 
                   {newPhotos.map((photo, idx) => (
                     <div
                       key={photo.id}
-                      className="bg-[#FFFDF9] border-2 border-[#2B2118] p-1.5 shadow-[2px_2px_0_#2B2118] space-y-1.5"
+                      className="bg-[#FFFDF9] border border-[#D8CFC2] rounded-[2px] p-1.5 space-y-1.5"
                     >
                       <div className="relative aspect-[4/3] overflow-hidden bg-[#E8D9C5]">
                         <img

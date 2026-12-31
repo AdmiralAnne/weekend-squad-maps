@@ -58,25 +58,25 @@ export const CreditsInfoView: React.FC<CreditsInfoViewProps> = ({
         <article className="pixel-card p-5 sm:p-6 space-y-5">
           {/* Header */}
           <div className="flex items-center gap-4">
-            <span className="h-14 w-14 shrink-0 bg-[#F6ECDF] border-2 border-[#2B2118] shadow-[2px_2px_0_#2B2118] flex items-center justify-center">
+            <span className="h-14 w-14 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center">
               <SpriteIcon name="avatars/cat" size={38} decorative />
             </span>
             <div className="min-w-0">
-              <h1 className="font-pixel text-sm sm:text-base text-[#2B2118]">
+              <h1 className="font-sans text-lg font-bold tracking-tight text-[#2B2118]">
                 Credits &amp; Info
               </h1>
-              <p className="mt-1 text-xs font-semibold text-[#786756]">
+              <p className="mt-0.5 font-sans text-xs font-medium tracking-tight text-[#786756]">
                 Weekend Squad Maps
               </p>
             </div>
           </div>
 
           {/* Creator card section */}
-          <div className="border-t border-[#2B2118]/15 pt-4 space-y-2">
-            <p className="text-xs font-bold text-[#786756]">Made by</p>
-            <p className="font-pixel text-xs text-[#2B2118]">{CREATOR_INFO.name}</p>
-            <p className="text-xs text-[#786756]">{CREATOR_INFO.role}</p>
-            <p className="pt-1 font-journal text-[15px] leading-relaxed text-[#4A3B2D]">
+          <div className="border-t border-[#D8CFC2] pt-4 space-y-2">
+            <p className="font-sans text-[11px] font-semibold tracking-tight text-[#786756] uppercase">Made by</p>
+            <p className="font-sans text-base font-bold tracking-tight text-[#2B2118]">{CREATOR_INFO.name}</p>
+            <p className="font-sans text-xs tracking-tight text-[#786756]">{CREATOR_INFO.role}</p>
+            <p className="pt-1 font-sans text-sm leading-relaxed text-[#4A3B2D]">
               {CREATOR_INFO.note}
             </p>
 
@@ -98,7 +98,7 @@ export const CreditsInfoView: React.FC<CreditsInfoViewProps> = ({
           </div>
 
           {/* Map & typography credits */}
-          <div className="border-t border-[#2B2118]/15 pt-4 space-y-1.5 text-xs text-[#5C4B3B] leading-relaxed">
+          <div className="border-t border-[#D8CFC2] pt-4 space-y-1.5 font-sans text-xs text-[#5C4B3B] leading-relaxed">
             <p className="font-bold text-[#786756]">Acknowledgements</p>
             <p>
               Map data by{' '}
@@ -125,7 +125,7 @@ export const CreditsInfoView: React.FC<CreditsInfoViewProps> = ({
           </div>
 
           {/* Discrete privacy link at the bottom */}
-          <div className="border-t border-[#2B2118]/15 pt-4 flex items-center justify-between text-xs text-[#786756]">
+          <div className="border-t border-[#D8CFC2] pt-4 flex items-center justify-between font-sans text-xs text-[#786756]">
             <span>Invite-only friend journal</span>
             <a
               href="/privacy"

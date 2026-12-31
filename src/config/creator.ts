@@ -6,7 +6,7 @@ export const CREATOR_INFO = {
   name: 'Marjiba Jamir',
   role: 'Creator & Keeper of the Map',
   note: 'Built as a cozy shared diary for weekends, cafe stops, late noodles, and quiet balcony hangs with close friends.',
-  portfolioUrl: '', // e.g. 'https://your-portfolio.com'
+  portfolioUrl: 'https://marjidesigns.super.site', // e.g. 'https://your-portfolio.com'
   githubUrl: '', // e.g. 'https://github.com/your-handle'
   socialLabel: '', // e.g. 'Instagram' or 'X'
   socialUrl: '', // e.g. 'https://instagram.com/your-handle'
