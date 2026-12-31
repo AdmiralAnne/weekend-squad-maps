@@ -486,7 +486,11 @@ export default function App() {
   };
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#F3E9DC] text-[#2B2118]">
+    <div
+      className={`relative flex flex-col h-[100dvh] w-full bg-[#F3E9DC] text-[#2B2118] ${
+        view === 'map' ? 'overflow-hidden' : 'overflow-x-hidden'
+      }`}
+    >
       {/* Compact fixed Top Bar (54px) */}
       <header className="fixed inset-x-0 top-0 z-[950] h-[54px] bg-[#FFF7EF] border-b border-[#D8CFC2] px-3 sm:px-4">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-2">
@@ -565,7 +569,7 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="h-full w-full">
+      <main className="flex-1 min-h-0 flex flex-col w-full">
         {loadingData ? (
           <div className="flex h-full items-center justify-center p-4">
             <div className="pixel-card px-6 py-5 text-center space-y-2">

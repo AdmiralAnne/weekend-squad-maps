@@ -118,12 +118,78 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Mini map refs
+  // Mini map & scroll refs
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const miniMapRef = useRef<L.Map | null>(null);
   const pinMarkerRef = useRef<L.Marker | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const pickerOpenRef = useRef(false);
+
+  // Force viewport recovery after Android keyboard dismissal / native file picker return
+  const resetViewportScroll = (force = false) => {
+    const active = document.activeElement;
+    const isEditingText =
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLSelectElement;
+    if (!force && isEditingText) return;
+
+    window.scrollTo(0, 0);
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+
+    // Clear any stale inline heights and gently nudge layout recalculation
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.style.height = '';
+      container.style.maxHeight = '';
+      void container.offsetHeight;
+    }
+  };
+
+  useEffect(() => {
+    const timers: number[] = [];
+    const scheduleViewportReset = (force = false) => {
+      resetViewportScroll(force);
+      timers.push(window.setTimeout(() => resetViewportScroll(force), 120));
+      timers.push(window.setTimeout(() => resetViewportScroll(force), 320));
+    };
+
+    const handleWindowReturn = () => {
+      if (pickerOpenRef.current) {
+        pickerOpenRef.current = false;
+        scheduleViewportReset(true);
+      } else {
+        resetViewportScroll(false);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleWindowReturn();
+      }
+    };
+
+    const handleVisualViewportResize = () => {
+      window.requestAnimationFrame(() => resetViewportScroll(false));
+    };
+
+    window.addEventListener('focus', handleWindowReturn);
+    window.addEventListener('pageshow', handleWindowReturn);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', handleVisualViewportResize);
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      window.removeEventListener('focus', handleWindowReturn);
+      window.removeEventListener('pageshow', handleWindowReturn);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      vv?.removeEventListener('resize', handleVisualViewportResize);
+    };
+  }, []);
 
   // Reset form only when switching between create and a different edit target
   const prevEditingIdRef = useRef<string | null>(editingEntry?.id ?? null);
@@ -397,7 +463,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
   if (requiresAuth) {
     return (
-      <div className="h-full overflow-y-auto px-4 pt-20 pb-24 flex items-center justify-center">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 pt-20 pb-28 flex items-center justify-center">
         <div className="pixel-card-lg max-w-md w-full p-6 text-center space-y-4">
           <div className="mx-auto flex h-16 w-16 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
             <SpriteIcon name="ui/lock" size={34} decorative />
@@ -470,7 +536,25 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     miniMapRef.current?.setView([place.lat, place.lng], 15);
   };
 
+  const blurActiveField = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      active.blur();
+    }
+  };
+
+  const handleOpenPhotoPicker = () => {
+    blurActiveField();
+    pickerOpenRef.current = true;
+    resetViewportScroll(true);
+    fileInputRef.current?.click();
+  };
+
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    pickerOpenRef.current = false;
+    blurActiveField();
+    resetViewportScroll(true);
+
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
     setFormError(null);
@@ -490,6 +574,8 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     } finally {
       setCompressing(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+      resetViewportScroll(true);
+      window.setTimeout(() => resetViewportScroll(true), 150);
     }
   };
 
@@ -568,8 +654,13 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto px-3 pt-[72px] pb-24 sm:px-4">
-      <div className="mx-auto max-w-2xl space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col w-full">
+      <div
+        ref={scrollContainerRef}
+        data-testid="composer-scroll-container"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-[72px] pb-28 sm:px-4"
+      >
+        <div className="mx-auto max-w-2xl space-y-4">
         {/* Step header */}
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -923,16 +1014,22 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                   accept="image/*"
                   multiple
                   onChange={handleFilesSelected}
-                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="fixed top-0 left-0 h-px w-px opacity-0 pointer-events-none"
                   id="entry-photos-input"
                 />
-                <label
-                  htmlFor="entry-photos-input"
+                <button
+                  type="button"
+                  disabled={compressing}
+                  onPointerDown={blurActiveField}
+                  onClick={handleOpenPhotoPicker}
+                  data-testid="add-photos-btn"
                   className="pixel-btn inline-flex items-center gap-1.5 bg-[#F6ECDF] hover:bg-[#E8D9C5] px-3 py-2 font-pixel text-[10px] text-[#2B2118] min-h-[40px] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <SpriteIcon name="ui/camera" size={16} decorative />
                   <span>{compressing ? 'Shrinking...' : 'Add Photos'}</span>
-                </label>
+                </button>
               </div>
 
               {(existingPhotos.length > 0 || newPhotos.length > 0) && (
@@ -1013,7 +1110,15 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               )}
             </div>
 
-            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row gap-2.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={onCancel}
+                className="pixel-btn sm:w-auto bg-[#F5ECE0] hover:bg-[#EFE2D2] px-5 py-3 font-pixel text-xs text-[#2B2118] min-h-[48px] cursor-pointer"
+              >
+                Cancel
+              </button>
               <button
                 type="submit"
                 disabled={submitting || compressing}
@@ -1028,6 +1133,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
             </div>
           </form>
         )}
+        </div>
       </div>
     </div>
   );
