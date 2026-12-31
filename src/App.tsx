@@ -536,6 +536,7 @@ export default function App() {
               }}
               onShareLink={() => void handleShareLink()}
               onCreateFirstEntry={handleOpenNewEntry}
+              onNotify={showToast}
             />
 
             {selectedEntry && (
@@ -566,6 +567,7 @@ export default function App() {
               setView('map');
             }}
             onSubmit={handleSaveEntry}
+            onNotify={showToast}
           />
         ) : view === 'credits' ? (
           <CreditsInfoView
@@ -698,7 +700,7 @@ export default function App() {
           aria-live="polite"
           className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-[2000] max-w-[calc(100vw-2rem)]"
         >
-          <div className="bg-[#FFF7EF] text-[#2B2118] border-2 border-[#2B2118] rounded-[2px] shadow-[3px_3px_0_#2B2118] px-4 py-2.5 font-pixel text-[11px] tracking-wide whitespace-nowrap animate-sheet-rise">
+          <div className="bg-[#FFF7EF] text-[#2B2118] border-2 border-[#2B2118] rounded-[2px] shadow-[3px_3px_0_#2B2118] px-4 py-2.5 font-pixel text-[11px] tracking-wide text-center leading-snug break-words animate-sheet-rise">
             {toast}
           </div>
         </div>

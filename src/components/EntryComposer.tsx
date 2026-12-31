@@ -21,6 +21,7 @@ import {
   isSafePhotoUrl,
   validateEntryDraft,
 } from '../utils/format';
+import { requestCurrentLocation } from '../utils/geolocation';
 import { compressPhotoFile } from '../utils/imageCompress';
 import { buildSpriteMarkerImgHtml, SpriteIcon } from './SpriteIcon';
 
@@ -30,6 +31,7 @@ interface EntryComposerProps {
   onRequestSignIn: () => void;
   onCancel: () => void;
   onSubmit: (draft: EntryDraftInput, editingId: string | null) => Promise<void>;
+  onNotify: (message: string, durationMs?: number) => void;
 }
 
 const DEFAULT_PIN: [number, number] = [45.519, -122.679];
@@ -40,6 +42,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   onRequestSignIn,
   onCancel,
   onSubmit,
+  onNotify,
 }) => {
   const [step, setStep] = useState<1 | 2>(editingEntry ? 2 : 1);
   const [lat, setLat] = useState<number>(editingEntry?.lat ?? DEFAULT_PIN[0]);
@@ -71,6 +74,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
   // Step 1 controls
   const [locatingGps, setLocatingGps] = useState(false);
+  const [retryingGps, setRetryingGps] = useState(false);
   const [locationHint, setLocationHint] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -267,28 +271,29 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
   const handleLocateMe = () => {
     setLocationHint(null);
-    if (!navigator.geolocation) {
-      setLocationHint('GPS is unavailable here. Search a place or tap the map below.');
-      return;
-    }
     setLocatingGps(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+    setRetryingGps(false);
+
+    requestCurrentLocation({
+      onSuccess: (pos) => {
         setLocatingGps(false);
-        setLat(pos.coords.latitude);
-        setLng(pos.coords.longitude);
+        setRetryingGps(false);
+        setLat(pos.latitude);
+        setLng(pos.longitude);
         setHasChosenLocation(true);
         setLocationHint('GPS pin locked! Drag to fine-tune, or head straight to writing.');
-        miniMapRef.current?.setView([pos.coords.latitude, pos.coords.longitude], 16);
+        miniMapRef.current?.setView([pos.latitude, pos.longitude], 16);
       },
-      () => {
+      onRetry: () => {
+        setRetryingGps(true);
+      },
+      onError: (formattedMessage) => {
         setLocatingGps(false);
-        setLocationHint(
-          'Location permission declined — search a place or tap anywhere on the map instead.'
-        );
+        setRetryingGps(false);
+        setLocationHint(formattedMessage);
+        onNotify(formattedMessage, 5000);
       },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+    });
   };
 
   const handleSelectSearchResult = (place: PlaceSearchResult) => {
@@ -452,10 +457,24 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               type="button"
               onClick={handleLocateMe}
               disabled={locatingGps}
+              aria-busy={locatingGps}
               className="pixel-btn w-full bg-[#6F8F6B] hover:bg-[#52704E] py-3.5 px-4 font-pixel text-xs text-[#FFF7EF] flex items-center justify-center gap-2.5 min-h-[48px] cursor-pointer"
             >
-              <SpriteIcon name="ui/gps" size={20} decorative />
-              <span>{locatingGps ? 'Finding GPS...' : 'Locate Me'}</span>
+              {locatingGps ? (
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 border-2 border-[#FFF7EF]/45 border-t-[#FFF7EF] rounded-full animate-spin"
+                />
+              ) : (
+                <SpriteIcon name="ui/gps" size={20} decorative />
+              )}
+              <span>
+                {locatingGps
+                  ? retryingGps
+                    ? 'Retrying GPS...'
+                    : 'Finding GPS...'
+                  : 'Locate Me'}
+              </span>
             </button>
 
             <div className="flex items-center gap-3 text-xs text-[#786756]">

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { getCategorySprite } from '../sprites/manifest';
 import type { EntryCategory, JournalEntry, PublicProfile } from '../types';
 import { ENTRY_CATEGORIES } from '../types';
+import { requestCurrentLocation } from '../utils/geolocation';
 import { buildSpriteMarkerImgHtml, SpriteIcon } from './SpriteIcon';
 
 interface MapViewProps {
@@ -18,6 +19,7 @@ interface MapViewProps {
   onResetFilters: () => void;
   onShareLink: () => void;
   onCreateFirstEntry: () => void;
+  onNotify: (message: string, durationMs?: number) => void;
 }
 
 const DEFAULT_CENTER: [number, number] = [45.519, -122.679];
@@ -36,6 +38,7 @@ export const MapView: React.FC<MapViewProps> = ({
   onResetFilters,
   onShareLink,
   onCreateFirstEntry,
+  onNotify,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -43,7 +46,6 @@ export const MapView: React.FC<MapViewProps> = ({
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
   const didInitialFitRef = useRef(false);
   const [locating, setLocating] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -150,18 +152,12 @@ export const MapView: React.FC<MapViewProps> = ({
   const handleLocateMe = () => {
     const map = mapRef.current;
     if (!map) return;
-    setGpsError(null);
-
-    if (!navigator.geolocation) {
-      setGpsError('Location is not supported in this browser.');
-      return;
-    }
 
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+    requestCurrentLocation({
+      onSuccess: (pos) => {
         setLocating(false);
-        const latlng: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+        const latlng: [number, number] = [pos.latitude, pos.longitude];
         if (userMarkerRef.current) {
           userMarkerRef.current.setLatLng(latlng);
         } else {
@@ -175,13 +171,11 @@ export const MapView: React.FC<MapViewProps> = ({
         }
         map.flyTo(latlng, 15, { duration: 0.6 });
       },
-      () => {
+      onError: (formattedMessage) => {
         setLocating(false);
-        setGpsError('Could not access GPS. Allow location permission or pan the map.');
-        window.setTimeout(() => setGpsError(null), 4000);
+        onNotify(formattedMessage, 5000);
       },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+    });
   };
 
   return (
@@ -310,19 +304,23 @@ export const MapView: React.FC<MapViewProps> = ({
           selectedEntryId ? 'right-3 lg:right-[442px]' : 'right-3 lg:right-4'
         }`}
       >
-        {gpsError && (
-          <div className="pixel-card-sm bg-[#FFF7EF] px-3 py-1.5 text-xs text-[#A64F34] max-w-[220px]">
-            {gpsError}
-          </div>
-        )}
         <button
           type="button"
           onClick={handleLocateMe}
           disabled={locating}
-          aria-label="Pan map to my GPS location"
+          aria-busy={locating}
+          aria-label={locating ? 'Locating GPS position' : 'Pan map to my GPS location'}
+          title={locating ? 'Locating...' : 'Locate me'}
           className="pixel-btn bg-[#FFF7EF] hover:bg-[#F6ECDF] h-12 w-12 flex items-center justify-center cursor-pointer"
         >
-          <SpriteIcon name="ui/gps" size={24} decorative />
+          {locating ? (
+            <span
+              aria-hidden="true"
+              className="h-5 w-5 border-2 border-[#2B2118] border-t-[#C96A4B] rounded-full animate-spin"
+            />
+          ) : (
+            <SpriteIcon name="ui/gps" size={24} decorative />
+          )}
         </button>
       </div>
     </div>
