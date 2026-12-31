@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getAvatarSprite, getCategorySprite, getWeatherSprite } from '../sprites/manifest';
+import { getWeatherSprite } from '../sprites/manifest';
 import type { JournalEntry } from '../types';
 import {
   formatEntryDate,
@@ -7,7 +7,9 @@ import {
   isSafePhotoUrl,
   splitStoryParagraphs,
 } from '../utils/format';
+import { AvatarSprite } from './AvatarSprite';
 import { PhotoLightbox } from './PhotoLightbox';
+import { PinSprite } from './PinSprite';
 import { ProgressivePhoto } from './ProgressivePhoto';
 import { SpriteIcon } from './SpriteIcon';
 import { UiSprite } from './UiSprite';
@@ -155,8 +157,6 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
   };
 
   const authorName = entry.author?.display_name ?? 'Squad Friend';
-  const avatarSprite = getAvatarSprite(entry.author?.avatar_sprite);
-  const categorySprite = getCategorySprite(entry.category);
   const weatherSprite = getWeatherSprite(entry.weather);
   const isExpanded = snap === 'expanded';
 
@@ -203,7 +203,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 bg-[#FFF7EF] border border-[#D8CFC2] rounded-[2px] px-1.5 py-0.5 font-pixel text-[9px] text-[#2B2118] uppercase tracking-wide">
-                  <SpriteIcon name={categorySprite} size={13} decorative />
+                  <PinSprite category={entry.category} size={16} decorative />
                   <span>{entry.category}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 bg-[#FFF7EF] border border-[#D8CFC2] rounded-[2px] px-1.5 py-0.5 font-pixel text-[9px] text-[#5C4B3B]">
@@ -237,7 +237,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="flex h-8 w-8 items-center justify-center bg-[#F5ECE0] rounded-[2px] shrink-0">
-                  <SpriteIcon name={avatarSprite} size={22} decorative />
+                  <AvatarSprite avatar={entry.author?.avatar_sprite} size={24} decorative />
                 </span>
                 <div className="min-w-0">
                   <div className="font-sans text-[13px] font-bold tracking-tight text-[#2B2118] truncate">
@@ -292,7 +292,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
               className="flex items-center gap-2.5 text-left group cursor-pointer"
             >
               <span className="flex h-9 w-9 items-center justify-center bg-[#F5ECE0] rounded-[2px] shrink-0">
-                <SpriteIcon name={avatarSprite} size={24} decorative />
+                <AvatarSprite avatar={entry.author?.avatar_sprite} size={28} decorative />
               </span>
               <div className="min-w-0">
                 <div className="font-sans text-[13px] font-bold tracking-tight text-[#2B2118] group-hover:text-[#C96A4B] transition-colors truncate">

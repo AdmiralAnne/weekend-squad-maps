@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AvatarSprite } from './components/AvatarSprite';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CreditsInfoView } from './components/CreditsInfoView';
 import { EntryComposer } from './components/EntryComposer';
@@ -32,7 +33,6 @@ import {
   updateEntry,
   updateMyProfile,
 } from './services/entriesService';
-import { getAvatarSprite } from './sprites/manifest';
 import {
   type AppView,
   type AvatarSpriteKey,
@@ -720,9 +720,9 @@ export default function App() {
                 title={currentProfile.display_name}
                 className="pixel-btn inline-flex items-center justify-center bg-[#F5ECE0] hover:bg-[#EFE2D2] h-[36px] w-[36px] shrink-0 cursor-pointer"
               >
-                <SpriteIcon
-                  name={getAvatarSprite(currentProfile.avatar_sprite)}
-                  size={22}
+                <AvatarSprite
+                  avatar={currentProfile.avatar_sprite}
+                  size={24}
                   decorative
                 />
               </button>

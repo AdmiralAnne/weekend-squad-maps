@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo } from 'react';
-import { getCategorySprite } from '../sprites/manifest';
 import type { JournalEntry, PublicProfile } from '../types';
 import { isSafePhotoUrl } from '../utils/format';
 import {
@@ -7,6 +6,7 @@ import {
   formatShortMonthDay,
   groupEntriesByMonth,
 } from '../utils/timeline';
+import { PinSprite } from './PinSprite';
 import { ProgressivePhoto } from './ProgressivePhoto';
 import { SpriteIcon } from './SpriteIcon';
 import { UiSprite } from './UiSprite';
@@ -171,11 +171,7 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({
                                 eager={false}
                               />
                             ) : (
-                              <SpriteIcon
-                                name={getCategorySprite(entry.category)}
-                                size={30}
-                                decorative
-                              />
+                              <PinSprite category={entry.category} size={24} decorative />
                             )}
                           </div>
 

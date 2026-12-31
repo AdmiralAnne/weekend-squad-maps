@@ -1,4 +1,4 @@
-import type { AvatarSpriteKey, EntryCategory, EntryWeather } from '../types';
+import type { EntryCategory, EntryWeather } from '../types';
 
 export type SpriteName =
   // UI icons
@@ -156,7 +156,7 @@ export const WEATHER_TO_SPRITE: Record<EntryWeather, SpriteName> = {
   'Cozy Indoor': 'weather/cozy-indoor',
 };
 
-export const AVATAR_TO_SPRITE: Record<AvatarSpriteKey, SpriteName> = {
+export const AVATAR_TO_SPRITE: Record<string, SpriteName> = {
   cat: 'avatars/cat',
   fox: 'avatars/fox',
   frog: 'avatars/frog',
@@ -178,5 +178,5 @@ export function getWeatherSprite(weather: string): SpriteName {
 export function getAvatarSprite(avatar: string | null | undefined): SpriteName {
   if (!avatar) return 'avatars/cat';
   const cleaned = avatar.replace(/^avatars\//, '').replace(/\.png$/i, '');
-  return AVATAR_TO_SPRITE[cleaned as AvatarSpriteKey] ?? 'avatars/cat';
+  return AVATAR_TO_SPRITE[cleaned] ?? 'avatars/cat';
 }

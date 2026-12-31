@@ -220,7 +220,7 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
         id: user.id,
         display_name: rawName.trim().slice(0, 60),
         email: user.email ?? '',
-        avatar_sprite: 'cat' as AvatarSpriteKey,
+        avatar_sprite: 'avatar_1' as AvatarSpriteKey,
       },
       { onConflict: 'id' }
     )

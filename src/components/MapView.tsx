@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { Clock } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getCategorySprite, SPRITE_MANIFEST } from '../sprites/manifest';
+import { getPinSprite } from '../config/pinSprites';
 import type { JournalEntry, PublicProfile } from '../types';
 import { requestCurrentLocation } from '../utils/geolocation';
 import {
@@ -97,11 +97,11 @@ export const MapView: React.FC<MapViewProps> = ({
     layer.clearLayers();
 
     spreadEntries.forEach(({ entry, displayLat, displayLng }) => {
-      const spriteName = getCategorySprite(entry.category);
+      const pinSprite = getPinSprite(entry.category);
       const isSelected = entry.id === selectedEntryId;
-      const spriteDef = SPRITE_MANIFEST[spriteName];
+      const displaySize = isSelected ? pinSprite.selectedSize : pinSprite.size;
 
-      // Construct marker DOM nodes explicitly so user strings are never interpolated into HTML
+      // Construct floating sticker DOM nodes explicitly so user strings are never interpolated into HTML
       const buttonEl = document.createElement('button');
       buttonEl.type = 'button';
       buttonEl.className = `squad-pin-wrap${isSelected ? ' is-selected' : ''}`;
@@ -112,33 +112,30 @@ export const MapView: React.FC<MapViewProps> = ({
       labelEl.className = 'squad-pin-label';
       labelEl.textContent = entry.place_name;
 
-      const badgeEl = document.createElement('span');
-      badgeEl.className = 'squad-pin-badge';
-
       const iconImg = document.createElement('img');
-      iconImg.src = spriteDef.path;
-      iconImg.width = 26;
-      iconImg.height = 26;
+      iconImg.src = pinSprite.path;
+      iconImg.width = displaySize;
+      iconImg.height = displaySize;
       iconImg.alt = '';
       iconImg.draggable = false;
-      iconImg.className = 'pixelated';
-      iconImg.style.width = '26px';
-      iconImg.style.height = '26px';
+      iconImg.className = 'squad-pin-sprite pixelated';
       iconImg.style.imageRendering = 'pixelated';
-      badgeEl.appendChild(iconImg);
-
-      const tailEl = document.createElement('span');
-      tailEl.className = 'squad-pin-tail';
+      iconImg.addEventListener('error', () => {
+        const fallback = document.createElement('span');
+        fallback.className = 'squad-pin-fallback';
+        fallback.setAttribute('aria-hidden', 'true');
+        fallback.textContent = '●';
+        iconImg.replaceWith(fallback);
+      });
 
       buttonEl.appendChild(labelEl);
-      buttonEl.appendChild(badgeEl);
-      buttonEl.appendChild(tailEl);
+      buttonEl.appendChild(iconImg);
 
       const icon = L.divIcon({
         className: 'squad-marker-icon',
         html: buttonEl,
-        iconSize: [44, 50],
-        iconAnchor: [22, 49],
+        iconSize: [36, 36],
+        iconAnchor: [18, 34],
       });
 
       const marker = L.marker([displayLat, displayLng], {

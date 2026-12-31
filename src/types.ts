@@ -1,3 +1,5 @@
+import { AVATAR_KEYS, type AvatarKey } from './config/avatarSprites';
+
 export type EntryCategory =
   | 'Hangout'
   | 'Cafe'
@@ -15,15 +17,7 @@ export type EntryWeather =
   | 'Night'
   | 'Cozy Indoor';
 
-export type AvatarSpriteKey =
-  | 'cat'
-  | 'fox'
-  | 'frog'
-  | 'bear'
-  | 'bunny'
-  | 'shiba'
-  | 'duck'
-  | 'owl';
+export type AvatarSpriteKey = AvatarKey;
 
 export type AppView = 'map' | 'compose' | 'friends' | 'credits' | 'privacy';
 
@@ -103,13 +97,4 @@ export const ENTRY_WEATHERS: EntryWeather[] = [
   'Cozy Indoor',
 ];
 
-export const AVATAR_SPRITE_KEYS: AvatarSpriteKey[] = [
-  'cat',
-  'fox',
-  'frog',
-  'bear',
-  'bunny',
-  'shiba',
-  'duck',
-  'owl',
-];
+export const AVATAR_SPRITE_KEYS: AvatarSpriteKey[] = [...AVATAR_KEYS];

@@ -1,10 +1,11 @@
 import L from 'leaflet';
 import React, { useEffect, useRef, useState } from 'react';
+import { getPinSprite } from '../config/pinSprites';
 import {
   searchPlacesNominatim,
   type PlaceSearchResult,
 } from '../services/entriesService';
-import { getCategorySprite, getWeatherSprite } from '../sprites/manifest';
+import { getWeatherSprite } from '../sprites/manifest';
 import {
   ENTRY_CATEGORIES,
   ENTRY_WEATHERS,
@@ -32,7 +33,8 @@ import {
 import { requestCurrentLocation } from '../utils/geolocation';
 import { compressPhotoFile } from '../utils/imageCompress';
 import { resolveMapTileConfig } from '../utils/mapTiles';
-import { buildSpriteMarkerImgHtml, SpriteIcon } from './SpriteIcon';
+import { PinSprite } from './PinSprite';
+import { SpriteIcon } from './SpriteIcon';
 import { UiSprite } from './UiSprite';
 
 interface EntryComposerProps {
@@ -373,20 +375,36 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     }).addTo(map);
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-    const icon = L.divIcon({
-      className: 'squad-marker-icon',
-      html: `
-        <div class="squad-pin-wrap is-selected">
-          <span class="squad-pin-badge">${buildSpriteMarkerImgHtml(getCategorySprite(category), 26)}</span>
-          <span class="squad-pin-tail"></span>
-        </div>
-      `,
-      iconSize: [44, 50],
-      iconAnchor: [22, 49],
-    });
+    const buildMiniPinIcon = (cat: string) => {
+      const pinSprite = getPinSprite(cat);
+      const wrap = document.createElement('div');
+      wrap.className = 'squad-pin-wrap is-selected';
+      const img = document.createElement('img');
+      img.src = pinSprite.path;
+      img.width = pinSprite.selectedSize;
+      img.height = pinSprite.selectedSize;
+      img.alt = '';
+      img.draggable = false;
+      img.className = 'squad-pin-sprite pixelated';
+      img.style.imageRendering = 'pixelated';
+      img.addEventListener('error', () => {
+        const fallback = document.createElement('span');
+        fallback.className = 'squad-pin-fallback';
+        fallback.setAttribute('aria-hidden', 'true');
+        fallback.textContent = '●';
+        img.replaceWith(fallback);
+      });
+      wrap.appendChild(img);
+      return L.divIcon({
+        className: 'squad-marker-icon',
+        html: wrap,
+        iconSize: [36, 36],
+        iconAnchor: [18, 34],
+      });
+    };
 
     const marker = L.marker([lat, lng], {
-      icon,
+      icon: buildMiniPinIcon(category),
       draggable: true,
     }).addTo(map);
 
@@ -952,7 +970,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                           : 'chip-inactive'
                       }`}
                     >
-                      <SpriteIcon name={getCategorySprite(item)} size={16} decorative />
+                      <PinSprite category={item} size={20} decorative />
                       <span>{item}</span>
                     </button>
                   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { AVATAR_TO_SPRITE, SPRITE_MANIFEST } from '../sprites/manifest';
-import { AVATAR_SPRITE_KEYS, type AvatarSpriteKey, type PublicProfile } from '../types';
-import { SpriteIcon } from './SpriteIcon';
+import { AVATAR_KEYS, AVATAR_SPRITES, resolveAvatarKey } from '../config/avatarSprites';
+import type { AvatarSpriteKey, PublicProfile } from '../types';
+import { AvatarSprite } from './AvatarSprite';
 import { UiSprite } from './UiSprite';
 
 interface ProfileModalProps {
@@ -27,8 +27,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 }) => {
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
-  const [avatar, setAvatar] = useState<AvatarSpriteKey>(
-    (profile?.avatar_sprite as AvatarSpriteKey) ?? 'cat'
+  const [avatar, setAvatar] = useState<AvatarSpriteKey>(() =>
+    resolveAvatarKey(profile?.avatar_sprite)
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,11 +37,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     if (!open || !profile) return;
     setDisplayName(profile.display_name);
     setBio(profile.bio ?? '');
-    setAvatar(
-      AVATAR_SPRITE_KEYS.includes(profile.avatar_sprite as AvatarSpriteKey)
-        ? (profile.avatar_sprite as AvatarSpriteKey)
-        : 'cat'
-    );
+    setAvatar(resolveAvatarKey(profile.avatar_sprite));
     setError(null);
   }, [open, profile]);
 
@@ -115,24 +111,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               Pick your pixel avatar
             </span>
             <div className="grid grid-cols-4 gap-2">
-              {AVATAR_SPRITE_KEYS.map((key) => {
-                const spriteName = AVATAR_TO_SPRITE[key];
+              {AVATAR_KEYS.map((key, idx) => {
+                const sprite = AVATAR_SPRITES[key];
                 const active = avatar === key;
                 return (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setAvatar(key)}
-                    aria-label={SPRITE_MANIFEST[spriteName].label}
+                    aria-label={sprite.label}
                     aria-pressed={active}
-                    className={`p-2 flex flex-col items-center gap-1 cursor-pointer ${
+                    className={`p-2 flex flex-col items-center justify-center gap-1 min-h-[60px] cursor-pointer ${
                       active ? 'pixel-btn bg-[#F7E1AE]' : 'chip-inactive'
                     }`}
                   >
-                    <SpriteIcon name={spriteName} size={30} decorative />
-                    <span className="font-sans text-[10px] font-semibold tracking-tight text-[#2B2118] capitalize">
-                      {key}
-                    </span>
+                    <AvatarSprite avatar={key} size={34} animate delayIndex={idx} />
                   </button>
                 );
               })}

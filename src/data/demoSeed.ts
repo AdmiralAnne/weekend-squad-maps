@@ -11,25 +11,25 @@ export const DEMO_PROFILES: PublicProfile[] = [
   {
     id: 'demo-user-marji',
     display_name: 'Aarav',
-    avatar_sprite: 'cat',
+    avatar_sprite: 'avatar_1',
     bio: 'Collecting quiet balconies, Irani chai stops, and weekend playlists.',
   },
   {
     id: 'demo-user-priya',
     display_name: 'Diya',
-    avatar_sprite: 'fox',
+    avatar_sprite: 'avatar_2',
     bio: 'Always chasing good filter coffee, Osmania biscuits, and window seats.',
   },
   {
     id: 'demo-user-noah',
     display_name: 'Kabir',
-    avatar_sprite: 'frog',
+    avatar_sprite: 'avatar_3',
     bio: 'Co-op boss fights, midnight tiffin stalls, and scenic shortcuts.',
   },
   {
     id: 'demo-user-tessa',
     display_name: 'Meera',
-    avatar_sprite: 'owl',
+    avatar_sprite: 'avatar_8',
     bio: 'Sketchbooks, lakeside breezes, and disposable film rolls.',
   },
 ];

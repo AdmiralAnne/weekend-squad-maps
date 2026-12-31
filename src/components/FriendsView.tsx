@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { getAvatarSprite, getCategorySprite, getWeatherSprite } from '../sprites/manifest';
+import { getWeatherSprite } from '../sprites/manifest';
 import type { FriendWithCount, JournalEntry } from '../types';
 import {
   formatEntriesCountLabel,
@@ -8,6 +8,8 @@ import {
   isSafePhotoUrl,
   sortEntriesChronologically,
 } from '../utils/format';
+import { AvatarSprite } from './AvatarSprite';
+import { PinSprite } from './PinSprite';
 import { ProgressivePhoto } from './ProgressivePhoto';
 import { SpriteIcon } from './SpriteIcon';
 import { UiSprite } from './UiSprite';
@@ -89,9 +91,9 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           <section className="pixel-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               <div className="h-16 w-16 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center">
-                <SpriteIcon
-                  name={getAvatarSprite(selectedFriend.avatar_sprite)}
-                  size={44}
+                <AvatarSprite
+                  avatar={selectedFriend.avatar_sprite}
+                  size={48}
                   decorative
                 />
               </div>
@@ -149,11 +151,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                     <div className="p-4 space-y-2 flex-1 flex flex-col">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center gap-1 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] px-1.5 py-0.5 font-pixel text-[9px] text-[#2B2118]">
-                          <SpriteIcon
-                            name={getCategorySprite(entry.category)}
-                            size={12}
-                            decorative
-                          />
+                          <PinSprite category={entry.category} size={16} decorative />
                           <span>{entry.category}</span>
                         </span>
                         <span className="inline-flex items-center gap-1 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] px-1.5 py-0.5 font-pixel text-[9px] text-[#5C4B3B]">
@@ -248,7 +246,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           </div>
         ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredFriends.map((friend) => {
+          {filteredFriends.map((friend, idx) => {
             const isMe = friend.id === currentUserId;
             return (
               <div
@@ -261,9 +259,10 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   className="text-left flex items-start gap-3.5 group cursor-pointer"
                 >
                   <span className="h-14 w-14 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center group-hover:bg-[#EFE2D2] transition-colors">
-                    <SpriteIcon
-                      name={getAvatarSprite(friend.avatar_sprite)}
-                      size={38}
+                    <AvatarSprite
+                      avatar={friend.avatar_sprite}
+                      size={40}
+                      delayIndex={idx}
                       decorative
                     />
                   </span>

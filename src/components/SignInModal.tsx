@@ -1,5 +1,6 @@
 import React from 'react';
 import { INVITE_ONLY_MESSAGE } from '../services/entriesService';
+import { AvatarSprite } from './AvatarSprite';
 import { SpriteIcon } from './SpriteIcon';
 
 interface SignInModalProps {
@@ -34,7 +35,11 @@ export const SignInModal: React.FC<SignInModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto flex h-16 w-16 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
-          <SpriteIcon name={isInviteError ? 'avatars/cat' : 'ui/lock'} size={36} decorative />
+          {isInviteError ? (
+            <AvatarSprite avatar="avatar_1" size={40} decorative />
+          ) : (
+            <SpriteIcon name="ui/lock" size={36} decorative />
+          )}
         </div>
 
         {isInviteError ? (
