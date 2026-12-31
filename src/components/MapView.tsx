@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import { Clock } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getCategorySprite, SPRITE_MANIFEST } from '../sprites/manifest';
 import type { JournalEntry, PublicProfile } from '../types';
@@ -20,6 +21,7 @@ interface MapViewProps {
   onSelectEntry: (entry: JournalEntry) => void;
   onClearFriendFilter: () => void;
   onCreateFirstEntry: () => void;
+  onOpenTimeline: () => void;
   onNotify: (message: string, durationMs?: number) => void;
 }
 
@@ -35,6 +37,7 @@ export const MapView: React.FC<MapViewProps> = ({
   onSelectEntry,
   onClearFriendFilter,
   onCreateFirstEntry,
+  onOpenTimeline,
   onNotify,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -291,12 +294,26 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
       )}
 
-      {/* Floating bottom-right quick GPS button */}
+      {/* Floating bottom-right Timeline + Locate Me controls */}
       <div
         className={`fixed bottom-[106px] z-[750] flex flex-col items-end gap-2 lg:bottom-[108px] transition-[right] duration-150 ${
           selectedEntryId ? 'right-3 lg:right-[442px]' : 'right-3 lg:right-4'
         }`}
       >
+        <button
+          type="button"
+          onClick={onOpenTimeline}
+          data-testid="open-timeline-button"
+          aria-label="Open Timeline"
+          title="Timeline"
+          className="pixel-btn bg-[#FFF7EF] hover:bg-[#F6ECDF] h-11 w-12 sm:h-10 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 text-[#2B2118] cursor-pointer"
+        >
+          <Clock className="h-[17px] w-[17px] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+          <span className="hidden sm:inline font-pixel text-[10px] tracking-[0.04em] whitespace-nowrap">
+            TIMELINE
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={handleLocateMe}

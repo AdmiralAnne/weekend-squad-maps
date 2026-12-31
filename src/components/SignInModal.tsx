@@ -39,7 +39,10 @@ export const SignInModal: React.FC<SignInModalProps> = ({
 
         {isInviteError ? (
           <>
-            <h2 id="signin-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
+            <h2
+              id="signin-modal-title"
+              className="font-sans text-[19px] font-semibold leading-snug tracking-[-0.02em] text-[#2B2118]"
+            >
               Invite-Only Diary
             </h2>
             <p className="font-sans text-sm leading-relaxed text-[#5C4B3B]">
@@ -55,7 +58,10 @@ export const SignInModal: React.FC<SignInModalProps> = ({
           </>
         ) : (
           <>
-            <h2 id="signin-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
+            <h2
+              id="signin-modal-title"
+              className="font-sans text-[19px] font-semibold leading-snug tracking-[-0.02em] text-[#2B2118]"
+            >
               Join the Journal
             </h2>
             <p className="font-sans text-sm leading-relaxed text-[#5C4B3B]">

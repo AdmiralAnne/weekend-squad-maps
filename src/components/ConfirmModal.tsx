@@ -51,7 +51,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#D8CFC2]">
-          <h2 id="confirm-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
+          <h2
+            id="confirm-modal-title"
+            className="font-sans text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[#2B2118]"
+          >
             {title}
           </h2>
           <button

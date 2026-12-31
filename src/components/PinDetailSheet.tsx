@@ -211,7 +211,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
                   <span className="truncate">{entry.weather}</span>
                 </span>
               </div>
-              <h2 className="mt-2 font-journal text-[19px] font-semibold leading-snug text-[#2B2118] truncate">
+              <h2 className="mt-2 font-sans text-[19px] font-semibold leading-[1.28] tracking-[-0.02em] text-[#2B2118] truncate">
                 {entry.place_name}
               </h2>
             </div>
@@ -248,7 +248,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="font-journal text-[14px] leading-snug text-[#4A3B2D] line-clamp-2">
+              <p className="font-sans text-[13.5px] leading-[1.45] tracking-[-0.005em] text-[#4A3B2D] line-clamp-2">
                 {entry.title || paragraphs[0] || ''}
               </p>
               <span className="font-sans text-[11px] font-semibold tracking-tight text-[#C96A4B]">
@@ -377,14 +377,14 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
             </div>
           )}
 
-          {/* Optional title + calm Lora multi-paragraph story */}
+          {/* Optional title + calm DM Sans multi-paragraph story */}
           <article className="space-y-3">
             {entry.title && (
-              <h3 className="font-journal text-xl font-semibold leading-snug text-[#2B2118]">
+              <h3 className="font-sans text-[19px] font-semibold leading-[1.3] tracking-[-0.02em] text-[#2B2118]">
                 {entry.title}
               </h3>
             )}
-            <div className="space-y-3 font-journal text-[15.5px] leading-[1.72] text-[#3A2D21]">
+            <div className="space-y-3 font-sans text-[15px] leading-[1.68] tracking-[-0.005em] text-[#3A2D21]">
               {paragraphs.map((paragraph, idx) => (
                 <p key={idx}>{paragraph}</p>
               ))}

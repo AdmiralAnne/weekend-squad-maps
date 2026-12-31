@@ -87,7 +87,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#D8CFC2]">
-          <h2 id="profile-modal-title" className="font-journal text-xl font-semibold text-[#2B2118]">
+          <h2
+            id="profile-modal-title"
+            className="font-sans text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[#2B2118]"
+          >
             Your Profile
           </h2>
           <button
@@ -162,7 +165,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               maxLength={200}
               rows={3}
               placeholder="A line about your favorite weekend spots..."
-              className="pixel-input w-full px-3 py-2 font-journal text-sm leading-relaxed resize-none"
+              className="pixel-input w-full px-3 py-2 font-sans text-[14px] leading-[1.6] resize-none"
             />
           </div>
 

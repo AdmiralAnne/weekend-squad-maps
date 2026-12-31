@@ -84,7 +84,7 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({
       >
         <div className="flex w-full items-center justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2">
-            <span className="font-journal text-base sm:text-lg font-medium text-[#FFF7EF] truncate">
+            <span className="font-sans text-[15px] sm:text-[16px] font-semibold tracking-[-0.015em] text-[#FFF7EF] truncate">
               {caption}
             </span>
             {safePhotos.length > 1 && (

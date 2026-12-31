@@ -100,7 +100,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                   {selectedFriend.display_name}
                 </h1>
                 {selectedFriend.bio && (
-                  <p className="mt-1 font-journal text-sm text-[#5C4B3B] leading-relaxed">
+                  <p className="mt-1 font-sans text-[13.5px] leading-[1.6] text-[#5C4B3B]">
                     {selectedFriend.bio}
                   </p>
                 )}
@@ -165,7 +165,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                           <span>{entry.weather}</span>
                         </span>
                       </div>
-                      <h3 className="font-journal text-lg font-semibold text-[#2B2118] leading-snug">
+                      <h3 className="font-sans text-[16.5px] font-semibold leading-[1.3] tracking-[-0.018em] text-[#2B2118]">
                         {entry.title || entry.place_name}
                       </h3>
                       {entry.title && (
@@ -173,7 +173,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                           {entry.place_name}
                         </p>
                       )}
-                      <p className="font-journal text-sm text-[#4A3B2D] leading-relaxed line-clamp-3 flex-1">
+                      <p className="font-sans text-[13.5px] leading-[1.58] text-[#4A3B2D] line-clamp-3 flex-1">
                         {entry.story}
                       </p>
                       <div className="pt-2 border-t border-[#D8CFC2] flex items-center justify-between font-sans text-[11px] tracking-tight text-[#786756] tabular-nums">

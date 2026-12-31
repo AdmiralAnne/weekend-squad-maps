@@ -57,7 +57,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#D8CFC2]">
               <h2
                 id="install-guide-title"
-                className="font-journal text-xl font-semibold text-[#2B2118]"
+                className="font-sans text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[#2B2118]"
               >
                 Add to Home Screen
               </h2>

@@ -11,6 +11,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SignInModal } from './components/SignInModal';
 import { SpriteIcon } from './components/SpriteIcon';
+import { TimelineDrawer } from './components/TimelineDrawer';
 import { UiSprite } from './components/UiSprite';
 import {
   expectedSupabaseStorageKey,
@@ -86,6 +87,7 @@ export default function App() {
   // Map friend filter & selection
   const [friendFilterId, setFriendFilterId] = useState<string | null>(null);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [focusCoords, setFocusCoords] = useState<{
     lat: number;
     lng: number;
@@ -781,6 +783,10 @@ export default function App() {
               onSelectEntry={handleSelectEntry}
               onClearFriendFilter={() => setFriendFilterId(null)}
               onCreateFirstEntry={handleOpenNewEntry}
+              onOpenTimeline={() => {
+                setSelectedEntryId(null);
+                setTimelineOpen(true);
+              }}
               onNotify={showToast}
             />
 
@@ -798,6 +804,19 @@ export default function App() {
                 }}
               />
             )}
+
+            <TimelineDrawer
+              open={timelineOpen}
+              entries={filteredEntries}
+              activeFriend={activeFriendFilter}
+              onClose={() => setTimelineOpen(false)}
+              onSelectEntry={(entry) => {
+                setTimelineOpen(false);
+                handleSelectEntry(entry);
+              }}
+              onCreateFirstEntry={handleOpenNewEntry}
+              onClearFriendFilter={() => setFriendFilterId(null)}
+            />
           </>
         ) : view === 'compose' ? (
           authLoading && !isDemoMode ? (

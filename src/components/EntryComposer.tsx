@@ -986,7 +986,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               </div>
             </div>
 
-            {/* Spacious calm Lora multi-paragraph story editor */}
+            {/* Spacious calm DM Sans multi-paragraph story editor */}
             <div>
               <label htmlFor="entry-story" className="block text-xs font-bold text-[#2B2118] mb-1.5">
                 Your journal note *
@@ -999,7 +999,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                 placeholder="Write freely about how it felt, who was there, what you drank or played..."
                 required
                 rows={6}
-                className="pixel-input w-full px-4 py-3 font-journal text-[15.5px] leading-[1.7] resize-none overflow-hidden"
+                className="pixel-input w-full px-4 py-3 font-sans text-[15px] leading-[1.68] tracking-[-0.005em] resize-none overflow-hidden"
               />
             </div>
 

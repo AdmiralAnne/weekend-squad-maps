@@ -121,7 +121,7 @@ export const CreditsInfoView: React.FC<CreditsInfoViewProps> = ({
               </a>
               .
             </p>
-            <p>Typeset in Silkscreen, Lora, and DM Sans.</p>
+            <p>Typeset in Silkscreen and DM Sans.</p>
           </div>
 
           {/* Discrete privacy link at the bottom */}
