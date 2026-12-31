@@ -12,7 +12,12 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { SignInModal } from './components/SignInModal';
 import { SpriteIcon } from './components/SpriteIcon';
 import { UiSprite } from './components/UiSprite';
-import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  expectedSupabaseStorageKey,
+  isSupabaseConfigured,
+  supabase,
+  supabaseUrlOrigin,
+} from './lib/supabase';
 import {
   createEntry,
   deleteEntry,
@@ -34,7 +39,11 @@ import {
   type JournalEntry,
   type PublicProfile,
 } from './types';
-import { hasSupabaseAuthCallbackParams } from './utils/authUrl';
+import {
+  hasSupabaseAuthCallbackParams,
+  inspectSupabaseAuthStorage,
+  stripSupabaseAuthQueryParams,
+} from './utils/authUrl';
 import { getAppMode } from './utils/demoMode';
 import { clearComposerDraft } from './utils/draftStorage';
 import { buildFriendsWithCounts, filterEntries } from './utils/format';
@@ -162,23 +171,25 @@ export default function App() {
 
   // Sync URL path & query string lightly when route, filters, or selected pin change
   useEffect(() => {
+    // Wait until auth hydration finishes and never touch the URL during OAuth callbacks
+    if (authLoading) return;
+    if (hasSupabaseAuthCallbackParams(window.location.search, window.location.hash)) {
+      return;
+    }
     const demoSuffix = isReadOnlyDemo ? '?demo=true' : '';
+    const currentHash = window.location.hash || '';
     if (view === 'privacy') {
-      const target = `/privacy${demoSuffix}`;
-      if (`${window.location.pathname}${window.location.search}` !== target) {
+      const target = `/privacy${demoSuffix}${currentHash}`;
+      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
         window.history.pushState(null, '', target);
       }
       return;
     }
     if (view === 'credits') {
-      const target = `/credits${demoSuffix}`;
-      if (`${window.location.pathname}${window.location.search}` !== target) {
+      const target = `/credits${demoSuffix}${currentHash}`;
+      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
         window.history.pushState(null, '', target);
       }
-      return;
-    }
-    // Never rewrite the URL while Supabase is still consuming OAuth callback params
-    if (hasSupabaseAuthCallbackParams(window.location.search, window.location.hash)) {
       return;
     }
     const params = new URLSearchParams();
@@ -186,11 +197,11 @@ export default function App() {
     if (friendFilterId) params.set('friend', friendFilterId);
     if (selectedEntryId && view === 'map') params.set('entry', selectedEntryId);
     const query = params.toString();
-    const nextUrl = `/${query ? `?${query}` : ''}`;
-    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+    const nextUrl = `/${query ? `?${query}` : ''}${currentHash}`;
+    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [friendFilterId, selectedEntryId, view, isReadOnlyDemo]);
+  }, [friendFilterId, selectedEntryId, view, isReadOnlyDemo, authLoading]);
 
   // Guard concurrent getSession + onAuthStateChange calls for first-time sign-ins
   const authInFlightUserIdRef = useRef<string | null>(null);
@@ -206,6 +217,7 @@ export default function App() {
 
     let cancelled = false;
     let oauthFallbackTimer: number | null = null;
+    const deferredTimers: number[] = [];
     let pendingFreshOAuth = hasSupabaseAuthCallbackParams(
       window.location.search,
       window.location.hash
@@ -221,9 +233,27 @@ export default function App() {
       setAuthLoading(false);
     };
 
+    const cleanupConsumedOAuthQueryParams = () => {
+      if (!sessionHydratedRef.current) return;
+      if (!hasSupabaseAuthCallbackParams(window.location.search, '')) return;
+      const query = stripSupabaseAuthQueryParams(window.location.search);
+      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    };
+
+    const summarizeSession = (session: { user?: { id?: string }; expires_at?: number } | null) =>
+      session
+        ? {
+            present: true,
+            userId: session.user?.id ?? null,
+            expiresAt: session.expires_at
+              ? new Date(session.expires_at * 1000).toISOString()
+              : null,
+          }
+        : { present: false };
+
     const handleSessionUser = async (
-      user: NonNullable<Parameters<typeof ensureProfileForSignedInUser>[0]> | null,
-      options?: { isFreshSignIn?: boolean }
+      user: NonNullable<Parameters<typeof ensureProfileForSignedInUser>[0]> | null
     ) => {
       if (!user) {
         authInFlightUserIdRef.current = null;
@@ -254,16 +284,9 @@ export default function App() {
         authResolvedUserIdRef.current = null;
         if (cancelled) return;
         if (err instanceof InviteOnlyError) {
+          // Never auto-call signOut(); RLS enforces invite-only writes server-side.
           setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
           setSignInModalOpen(true);
-          // Only sign out automatically for a brand-new OAuth callback rejected by RLS,
-          // never on mount, tab visibility resume, or transient profile fetch failures.
-          if (options?.isFreshSignIn) {
-            await signOutUser().catch(() => {});
-            if (!cancelled) {
-              setCurrentUserId(null);
-            }
-          }
         } else {
           showToast(
             err instanceof Error ? err.message : 'Could not complete profile setup.'
@@ -276,17 +299,92 @@ export default function App() {
       }
     };
 
+    // 1. Inspect localStorage for Supabase auth keys BEFORE calling getSession()
+    try {
+      const storageKeys = Object.keys(window.localStorage);
+      const inspection = inspectSupabaseAuthStorage(
+        storageKeys,
+        expectedSupabaseStorageKey
+      );
+      console.info('[Auth] localStorage before getSession():', {
+        supabaseUrlOrigin,
+        expectedStorageKey: expectedSupabaseStorageKey,
+        hasExpectedKey: inspection.hasExpectedKey,
+        foundAuthKeys: inspection.foundKeys,
+        mismatchedAuthKeys: inspection.mismatchedKeys,
+        hasCallbackParamsInUrl: pendingFreshOAuth,
+      });
+      if (inspection.mismatchedKeys.length > 0) {
+        console.warn(
+          '[Auth] Found mismatched sb-*-auth-token key(s). VITE_SUPABASE_URL may have changed between builds:',
+          inspection.mismatchedKeys
+        );
+      }
+    } catch (storageErr) {
+      console.warn('[Auth] Could not inspect localStorage:', storageErr);
+    }
+
+    // 2. Subscribe to onAuthStateChange FIRST so no auth event is missed while getSession() initializes
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      console.info(`[Auth] onAuthStateChange: ${event}`, summarizeSession(session));
+
+      if (event === 'SIGNED_OUT') {
+        pendingFreshOAuth = false;
+        void handleSessionUser(null);
+        finishAuthLoading();
+        return;
+      }
+
+      if (session?.user) {
+        const user = session.user;
+        const isOAuthSignIn =
+          event === 'SIGNED_IN' &&
+          (pendingFreshOAuth ||
+            hasSupabaseAuthCallbackParams(window.location.search, window.location.hash));
+        if (isOAuthSignIn) {
+          pendingFreshOAuth = false;
+        }
+        // Defer DB profile fetch outside the auth callback to avoid Supabase JS v2 auth lock deadlocks
+        const timerId = window.setTimeout(() => {
+          if (cancelled) return;
+          void handleSessionUser(user).finally(() => {
+            if (isOAuthSignIn) {
+              cleanupConsumedOAuthQueryParams();
+            }
+            if (authInFlightUserIdRef.current !== user.id) {
+              finishAuthLoading();
+            }
+          });
+        }, 0);
+        deferredTimers.push(timerId);
+        return;
+      }
+
+      if (event === 'INITIAL_SESSION') {
+        const waitingForOAuth =
+          pendingFreshOAuth ||
+          hasSupabaseAuthCallbackParams(window.location.search, window.location.hash);
+        if (sessionHydratedRef.current && !waitingForOAuth) {
+          void handleSessionUser(null);
+          finishAuthLoading();
+        }
+      }
+    });
+
+    // 3. Call getSession() after subscribing and log exact result
     void supabase.auth
       .getSession()
       .then(async ({ data, error }) => {
         sessionHydratedRef.current = true;
         if (error) {
-          // Keep existing state intact on transient session read errors; never force signOut.
+          console.error('[Auth] getSession() returned error:', error.message);
           finishAuthLoading();
           return;
         }
+        console.info('[Auth] getSession() resolved:', summarizeSession(data.session));
         if (data.session?.user) {
-          await handleSessionUser(data.session.user, { isFreshSignIn: false });
+          await handleSessionUser(data.session.user);
+          cleanupConsumedOAuthQueryParams();
           finishAuthLoading();
           return;
         }
@@ -303,61 +401,15 @@ export default function App() {
         }
         finishAuthLoading();
       })
-      .catch(() => {
+      .catch((err) => {
         sessionHydratedRef.current = true;
+        console.error('[Auth] getSession() threw:', err);
         finishAuthLoading();
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') {
-        pendingFreshOAuth = false;
-        void handleSessionUser(null);
-        finishAuthLoading();
-        return;
-      }
-      if (session?.user) {
-        const hasCallbackParamsNow = hasSupabaseAuthCallbackParams(
-          window.location.search,
-          window.location.hash
-        );
-        const isFreshOAuthSignIn =
-          event === 'SIGNED_IN' && (pendingFreshOAuth || hasCallbackParamsNow);
-        if (isFreshOAuthSignIn) {
-          pendingFreshOAuth = false;
-        }
-        void handleSessionUser(session.user, { isFreshSignIn: isFreshOAuthSignIn }).finally(
-          () => {
-            if (authInFlightUserIdRef.current !== session.user.id) {
-              finishAuthLoading();
-            }
-          }
-        );
-        // Clean up consumed OAuth callback params once session is safely persisted
-        if (event === 'SIGNED_IN' && hasCallbackParamsNow) {
-          const cleanParams = new URLSearchParams(window.location.search);
-          ['code', 'access_token', 'refresh_token', 'error', 'error_description'].forEach(
-            (key) => cleanParams.delete(key)
-          );
-          const query = cleanParams.toString();
-          window.history.replaceState(
-            null,
-            '',
-            `${window.location.pathname}${query ? `?${query}` : ''}`
-          );
-        }
-      } else if (event === 'INITIAL_SESSION') {
-        const waitingForOAuth =
-          pendingFreshOAuth ||
-          hasSupabaseAuthCallbackParams(window.location.search, window.location.hash);
-        if (sessionHydratedRef.current && !waitingForOAuth) {
-          void handleSessionUser(null);
-          finishAuthLoading();
-        }
-      }
-    });
-
     return () => {
       cancelled = true;
+      deferredTimers.forEach((id) => window.clearTimeout(id));
       if (oauthFallbackTimer !== null) {
         window.clearTimeout(oauthFallbackTimer);
       }
