@@ -1,0 +1,6 @@
+{
+  "name": "Weekend Squad Maps",
+  "description": "Cozy mobile-first pixel-art journaling and memory map for close friends.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
