@@ -14,6 +14,7 @@ import { SignInModal } from './components/SignInModal';
 import { SpriteIcon } from './components/SpriteIcon';
 import { TimelineDrawer } from './components/TimelineDrawer';
 import { UiSprite } from './components/UiSprite';
+import { useBackButton } from './hooks/useBackButton';
 import {
   expectedSupabaseStorageKey,
   isSupabaseConfigured,
@@ -45,6 +46,11 @@ import {
   inspectSupabaseAuthStorage,
   stripSupabaseAuthQueryParams,
 } from './utils/authUrl';
+import {
+  buildAppRelativeUrl,
+  buildDesiredOverlayStack,
+  type OverlayLayerId,
+} from './utils/backHistory';
 import { getAppMode } from './utils/demoMode';
 import { clearComposerDraft } from './utils/draftStorage';
 import { buildFriendsWithCounts, filterEntries } from './utils/format';
@@ -66,7 +72,11 @@ export default function App() {
   const isReadOnlyDemo = appMode === 'demo-readonly';
   const isDemoMode = appMode !== 'live';
 
+  const [initialBaseView, setInitialBaseView] = useState<AppView>(() =>
+    getInitialViewFromPath()
+  );
   const [view, setView] = useState<AppView>(() => getInitialViewFromPath());
+  const [privacyFromCredits, setPrivacyFromCredits] = useState(false);
   const [profiles, setProfiles] = useState<PublicProfile[]>([]);
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -87,6 +97,7 @@ export default function App() {
   // Map friend filter & selection
   const [friendFilterId, setFriendFilterId] = useState<string | null>(null);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [focusCoords, setFocusCoords] = useState<{
     lat: number;
@@ -163,48 +174,24 @@ export default function App() {
     }
   }, []);
 
-  // Handle browser Back/Forward for /credits and /privacy
+  // Keep lightbox state clean whenever the active entry changes or closes
   useEffect(() => {
-    const onPopState = () => {
-      setView(getInitialViewFromPath());
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+    setLightboxOpen(false);
+  }, [selectedEntryId]);
 
-  // Sync URL path & query string lightly when route, filters, or selected pin change
-  useEffect(() => {
-    // Wait until auth hydration finishes and never touch the URL during OAuth callbacks
-    if (authLoading) return;
-    if (hasSupabaseAuthCallbackParams(window.location.search, window.location.hash)) {
-      return;
-    }
-    const demoSuffix = isReadOnlyDemo ? '?demo=true' : '';
-    const currentHash = window.location.hash || '';
-    if (view === 'privacy') {
-      const target = `/privacy${demoSuffix}${currentHash}`;
-      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
-        window.history.pushState(null, '', target);
-      }
-      return;
-    }
-    if (view === 'credits') {
-      const target = `/credits${demoSuffix}${currentHash}`;
-      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
-        window.history.pushState(null, '', target);
-      }
-      return;
-    }
-    const params = new URLSearchParams();
-    if (isReadOnlyDemo) params.set('demo', 'true');
-    if (friendFilterId) params.set('friend', friendFilterId);
-    if (selectedEntryId && view === 'map') params.set('entry', selectedEntryId);
-    const query = params.toString();
-    const nextUrl = `/${query ? `?${query}` : ''}${currentHash}`;
-    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
-      window.history.replaceState(null, '', nextUrl);
-    }
-  }, [friendFilterId, selectedEntryId, view, isReadOnlyDemo, authLoading]);
+  const currentUrlHash =
+    typeof window !== 'undefined' ? window.location.hash || '' : '';
+  const targetRelativeUrl = useMemo(
+    () =>
+      buildAppRelativeUrl({
+        view,
+        isReadOnlyDemo,
+        friendFilterId,
+        selectedEntryId,
+        hash: currentUrlHash,
+      }),
+    [view, isReadOnlyDemo, friendFilterId, selectedEntryId, currentUrlHash]
+  );
 
   // Guard concurrent getSession + onAuthStateChange calls for first-time sign-ins
   const authInFlightUserIdRef = useRef<string | null>(null);
@@ -241,7 +228,7 @@ export default function App() {
       if (!hasSupabaseAuthCallbackParams(window.location.search, '')) return;
       const query = stripSupabaseAuthQueryParams(window.location.search);
       const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
-      window.history.replaceState(null, '', nextUrl);
+      window.history.replaceState(window.history.state, '', nextUrl);
     };
 
     const summarizeSession = (session: { user?: { id?: string }; expires_at?: number } | null) =>
@@ -448,6 +435,117 @@ export default function App() {
     () => entries.find((e) => e.id === selectedEntryId) ?? null,
     [entries, selectedEntryId]
   );
+
+  // Centralized History API back-button stack across all modals, sheets, drawers, and secondary views
+  const isSignInVisible = signInModalOpen && !authLoading;
+  const desiredOverlayLayers = useMemo(
+    () =>
+      buildDesiredOverlayStack({
+        view,
+        initialBaseView,
+        privacyFromCredits,
+        entryDetailOpen: Boolean(selectedEntry),
+        timelineOpen,
+        profileModalOpen,
+        signInModalOpen: isSignInVisible,
+        confirmDeleteOpen: Boolean(entryToDelete),
+        confirmDiscardOpen: Boolean(pendingLeaveAction),
+        lightboxOpen,
+      }),
+    [
+      view,
+      initialBaseView,
+      privacyFromCredits,
+      selectedEntry,
+      timelineOpen,
+      profileModalOpen,
+      isSignInVisible,
+      entryToDelete,
+      pendingLeaveAction,
+      lightboxOpen,
+    ]
+  );
+
+  const handleCloseTopLayer = useCallback(
+    (layer: OverlayLayerId) => {
+      switch (layer) {
+        case 'lightbox':
+          setLightboxOpen(false);
+          break;
+        case 'confirm-discard':
+          setPendingLeaveAction(null);
+          break;
+        case 'confirm-delete':
+          setEntryToDelete(null);
+          break;
+        case 'signin':
+          setSignInModalOpen(false);
+          setInviteOnlyMessage(null);
+          break;
+        case 'profile':
+          setProfileModalOpen(false);
+          break;
+        case 'timeline':
+          setTimelineOpen(false);
+          break;
+        case 'entry-detail':
+          setLightboxOpen(false);
+          setSelectedEntryId(null);
+          break;
+        case 'compose':
+          setEditingEntry(null);
+          setComposerDirty(false);
+          setView('map');
+          break;
+        case 'privacy':
+          if (privacyFromCredits) {
+            setPrivacyFromCredits(false);
+            setView('credits');
+          } else {
+            setView('map');
+          }
+          break;
+        case 'credits':
+          setPrivacyFromCredits(false);
+          setView('map');
+          break;
+        case 'friends':
+          setSelectedFriendProfileId(null);
+          setView('map');
+          break;
+      }
+    },
+    [privacyFromCredits]
+  );
+
+  const handleGuardDirtyComposer = useCallback(() => {
+    setPendingLeaveAction(() => () => {
+      setEditingEntry(null);
+      setView('map');
+    });
+  }, []);
+
+  const handleExternalRouteSync = useCallback(() => {
+    const nextView = getInitialViewFromPath();
+    if (nextView === 'map') {
+      setPrivacyFromCredits(false);
+    }
+    setView(nextView);
+  }, []);
+
+  const historySyncEnabled =
+    !authLoading &&
+    !hasSupabaseAuthCallbackParams(window.location.search, window.location.hash);
+
+  useBackButton({
+    enabled: historySyncEnabled,
+    desiredLayers: desiredOverlayLayers,
+    targetUrl: targetRelativeUrl,
+    composerDirty: view === 'compose' && composerDirty,
+    onCloseTopLayer: handleCloseTopLayer,
+    onGuardDirtyComposer: handleGuardDirtyComposer,
+    onExternalRouteSync: handleExternalRouteSync,
+  });
 
   // Handlers
   const handleSelectEntry = useCallback((entry: JournalEntry) => {
@@ -794,6 +892,8 @@ export default function App() {
               <PinDetailSheet
                 entry={selectedEntry}
                 canEdit={Boolean(currentUserId && selectedEntry.user_id === currentUserId)}
+                lightboxOpen={lightboxOpen}
+                onLightboxOpenChange={setLightboxOpen}
                 onClose={() => setSelectedEntryId(null)}
                 onEdit={handleEditEntry}
                 onRequestDelete={(entry) => setEntryToDelete(entry)}
@@ -852,13 +952,27 @@ export default function App() {
           )
         ) : view === 'credits' ? (
           <CreditsInfoView
-            onBackToMap={() => setView('map')}
-            onOpenPrivacy={() => setView('privacy')}
+            onBackToMap={() => {
+              setPrivacyFromCredits(false);
+              setInitialBaseView('map');
+              setView('map');
+            }}
+            onOpenPrivacy={() => {
+              setPrivacyFromCredits(true);
+              setView('privacy');
+            }}
           />
         ) : view === 'privacy' ? (
           <PrivacyView
-            onBackToCredits={() => setView('credits')}
-            onBackToMap={() => setView('map')}
+            onBackToCredits={() => {
+              setPrivacyFromCredits(false);
+              setView('credits');
+            }}
+            onBackToMap={() => {
+              setPrivacyFromCredits(false);
+              setInitialBaseView('map');
+              setView('map');
+            }}
           />
         ) : (
           <FriendsView
@@ -870,7 +984,10 @@ export default function App() {
             onViewFriendOnMap={handleOpenFriendOnMap}
             onOpenEntryOnMap={handleOpenEntryFromFeed}
             onEditMyProfile={() => setProfileModalOpen(true)}
-            onOpenCredits={() => setView('credits')}
+            onOpenCredits={() => {
+              setPrivacyFromCredits(false);
+              setView('credits');
+            }}
           />
         )}
       </main>
@@ -962,6 +1079,7 @@ export default function App() {
         onOpenPrivacy={() => {
           setSignInModalOpen(false);
           setInviteOnlyMessage(null);
+          setPrivacyFromCredits(false);
           setView('privacy');
         }}
       />

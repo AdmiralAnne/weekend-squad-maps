@@ -17,6 +17,8 @@ import { UiSprite } from './UiSprite';
 interface PinDetailSheetProps {
   entry: JournalEntry;
   canEdit: boolean;
+  lightboxOpen?: boolean;
+  onLightboxOpenChange?: (open: boolean) => void;
   onClose: () => void;
   onEdit: (entry: JournalEntry) => void;
   onRequestDelete: (entry: JournalEntry) => void;
@@ -28,6 +30,8 @@ type SheetSnap = 'peek' | 'expanded';
 export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
   entry,
   canEdit,
+  lightboxOpen: controlledLightboxOpen,
+  onLightboxOpenChange,
   onClose,
   onEdit,
   onRequestDelete,
@@ -35,7 +39,18 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
 }) => {
   const [snap, setSnap] = useState<SheetSnap>('peek');
   const [photoIndex, setPhotoIndex] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [internalLightboxOpen, setInternalLightboxOpen] = useState(false);
+  const lightboxOpen = controlledLightboxOpen ?? internalLightboxOpen;
+  const setLightboxOpen = useCallback(
+    (next: boolean) => {
+      if (onLightboxOpenChange) {
+        onLightboxOpenChange(next);
+      } else {
+        setInternalLightboxOpen(next);
+      }
+    },
+    [onLightboxOpenChange]
+  );
 
   // Drag-handle gesture state (mobile only)
   const dragStartYRef = useRef<number | null>(null);
@@ -60,7 +75,7 @@ export const PinDetailSheet: React.FC<PinDetailSheetProps> = ({
     if (carouselRef.current) {
       carouselRef.current.scrollLeft = 0;
     }
-  }, [entry.id]);
+  }, [entry.id, setLightboxOpen]);
 
   // Escape closes sheet (when lightbox isn't open)
   useEffect(() => {
