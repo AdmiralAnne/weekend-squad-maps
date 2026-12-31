@@ -59,6 +59,11 @@ export const UI_SPRITES = {
     size: 16,
     alt: 'Expand photo',
   },
+  marji: {
+    path: '/sprites/ui/marji.png',
+    size: 16,
+    alt: 'Marjiba Jamir',
+  },
 } as const satisfies Record<string, UiSpriteEntry>;
 
 export type UiSpriteName = keyof typeof UI_SPRITES;

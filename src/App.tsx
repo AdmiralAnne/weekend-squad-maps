@@ -680,7 +680,7 @@ export default function App() {
             }
             className="flex items-center gap-2 text-left whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <SpriteIcon name="pins/home" size={22} decorative />
+            <UiSprite name="map" size={22} />
             <span className="font-pixel text-[12px] sm:text-sm tracking-tight text-[#2B2118]">
               <span className="sm:hidden">Squad Maps</span>
               <span className="hidden sm:inline">Weekend Squad Maps</span>

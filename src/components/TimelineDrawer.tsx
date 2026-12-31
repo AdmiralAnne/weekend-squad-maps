@@ -90,7 +90,7 @@ export const TimelineDrawer: React.FC<TimelineDrawerProps> = ({
           {entries.length === 0 ? (
             <div className="flex h-full min-h-[260px] flex-col items-center justify-center px-6 py-12 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[4px] bg-[#F5ECE0] border border-[#D8CFC2]">
-                <SpriteIcon name="pins/home" size={26} decorative />
+                <UiSprite name="map" size={26} />
               </div>
               <p className="font-sans text-[14px] leading-relaxed text-[#5C4B3B] max-w-[26ch]">
                 {activeFriend

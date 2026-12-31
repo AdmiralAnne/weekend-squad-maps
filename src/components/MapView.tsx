@@ -248,7 +248,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {allEntriesCount === 0 ? (
             <div className="pointer-events-auto pixel-card max-w-xs p-5 text-center">
               <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px]">
-                <SpriteIcon name="pins/home" size={28} decorative />
+                <UiSprite name="map" size={28} />
               </div>
               <h3 className="font-sans text-sm font-bold tracking-tight text-[#2B2118]">
                 Welcome to Squad Maps

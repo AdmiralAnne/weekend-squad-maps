@@ -1,5 +1,6 @@
 import React from 'react';
 import { CREATOR_INFO, isSafeExternalUrl } from '../config/creator';
+import { UI_SPRITES } from '../config/uiSprites';
 import { SpriteIcon } from './SpriteIcon';
 
 interface CreditsInfoViewProps {
@@ -58,8 +59,21 @@ export const CreditsInfoView: React.FC<CreditsInfoViewProps> = ({
         <article className="pixel-card p-5 sm:p-6 space-y-5">
           {/* Header */}
           <div className="flex items-center gap-4">
-            <span className="h-14 w-14 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center">
-              <SpriteIcon name="avatars/cat" size={38} decorative />
+            <span className="h-14 w-14 shrink-0 bg-[#F5ECE0] border border-[#D8CFC2] rounded-[2px] flex items-center justify-center overflow-hidden">
+              <span
+                role="img"
+                aria-label={UI_SPRITES.marji.alt}
+                className="sprite-4frame-animated inline-block shrink-0 select-none pixelated"
+                style={{
+                  width: 44,
+                  height: 44,
+                  imageRendering: 'pixelated',
+                  backgroundImage: `url(${UI_SPRITES.marji.path})`,
+                  backgroundSize: '400% 100%',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: '0% 0%',
+                }}
+              />
             </span>
             <div className="min-w-0">
               <h1 className="font-sans text-lg font-bold tracking-tight text-[#2B2118]">

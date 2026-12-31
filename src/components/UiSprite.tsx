@@ -7,6 +7,7 @@ import {
   Plus,
   Share2,
   Trash2,
+  User,
   Users,
   X,
   type LucideIcon,
@@ -34,6 +35,7 @@ const FALLBACK_ICONS: Record<UiSpriteName, LucideIcon> = {
   trash: Trash2,
   close: X,
   expand: Maximize2,
+  marji: User,
 };
 
 /**

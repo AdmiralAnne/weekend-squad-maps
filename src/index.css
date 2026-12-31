@@ -392,8 +392,36 @@
   animation: avatar-idle-2frame 1.1s steps(2) infinite;
 }
 
+/* 4-frame horizontal pixel creator sprite loop (64x16px sheet, four 16x16 frames) */
+@keyframes marji-idle-4frame {
+  0% {
+    background-position-x: 0%;
+  }
+  25% {
+    background-position-x: 33.3333%;
+  }
+  50% {
+    background-position-x: 66.6666%;
+  }
+  75% {
+    background-position-x: 100%;
+  }
+  100% {
+    background-position-x: 0%;
+  }
+}
+
+.sprite-4frame-animated {
+  image-rendering: pixelated;
+  background-size: 400% 100%;
+  background-repeat: no-repeat;
+  background-position: 0% 0%;
+  animation: marji-idle-4frame 1.2s steps(1, end) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .avatar-sprite-animated {
+  .avatar-sprite-animated,
+  .sprite-4frame-animated {
     animation: none !important;
     background-position: 0% 0% !important;
   }
