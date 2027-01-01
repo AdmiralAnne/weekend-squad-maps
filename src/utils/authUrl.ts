@@ -78,3 +78,12 @@ export function stripSupabaseAuthQueryParams(search: string): string {
   );
   return params.toString();
 }
+
+/**
+ * Returns true when the URL ends with a stray empty `#` fragment
+ * (common after Supabase consumes `#access_token=...` on OAuth callback).
+ */
+export function hasEmptyTrailingHash(href: string): boolean {
+  return href.endsWith('#');
+}
+

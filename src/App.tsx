@@ -42,6 +42,7 @@ import {
   type PublicProfile,
 } from './types';
 import {
+  hasEmptyTrailingHash,
   hasSupabaseAuthCallbackParams,
   inspectSupabaseAuthStorage,
   stripSupabaseAuthQueryParams,
@@ -225,10 +226,26 @@ export default function App() {
 
     const cleanupConsumedOAuthQueryParams = () => {
       if (!sessionHydratedRef.current) return;
-      if (!hasSupabaseAuthCallbackParams(window.location.search, '')) return;
-      const query = stripSupabaseAuthQueryParams(window.location.search);
-      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
-      window.history.replaceState(window.history.state, '', nextUrl);
+      // Never strip while Supabase is still reading active OAuth hash/query tokens
+      if (hasSupabaseAuthCallbackParams('', window.location.hash)) return;
+
+      const hasQueryTokens = hasSupabaseAuthCallbackParams(window.location.search, '');
+      const hasTrailingHash = hasEmptyTrailingHash(window.location.href);
+      if (!hasQueryTokens && !hasTrailingHash) return;
+
+      if (hasQueryTokens) {
+        const query = stripSupabaseAuthQueryParams(window.location.search);
+        const cleanSearch = query ? `?${query}` : '';
+        window.history.replaceState(null, '', `${window.location.pathname}${cleanSearch}`);
+        return;
+      }
+
+      // Strip the empty trailing `#` left behind after Supabase clears `#access_token=...`
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
     };
 
     const summarizeSession = (session: { user?: { id?: string }; expires_at?: number } | null) =>

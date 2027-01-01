@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  hasEmptyTrailingHash,
   hasSupabaseAuthCallbackParams,
   inspectSupabaseAuthStorage,
   stripSupabaseAuthQueryParams,
@@ -43,4 +44,11 @@ test('inspects localStorage keys for expected and mismatched Supabase auth token
 test('strips only Supabase OAuth query params while preserving app params', () => {
   assert.equal(stripSupabaseAuthQueryParams('?code=abc&entry=42&friend=u1'), 'entry=42&friend=u1');
   assert.equal(stripSupabaseAuthQueryParams('?code=abc&error=foo'), '');
+});
+
+test('detects stray empty trailing # left after OAuth callback cleanup', () => {
+  assert.equal(hasEmptyTrailingHash('https://maps.weekendsquad.homes/#'), true);
+  assert.equal(hasEmptyTrailingHash('https://maps.weekendsquad.homes/?demo=true#'), true);
+  assert.equal(hasEmptyTrailingHash('https://maps.weekendsquad.homes/#section'), false);
+  assert.equal(hasEmptyTrailingHash('https://maps.weekendsquad.homes/'), false);
 });

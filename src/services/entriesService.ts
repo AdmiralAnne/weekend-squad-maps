@@ -8,6 +8,7 @@ import type {
   JournalEntry,
   PublicProfile,
 } from '../types';
+import { evaluateAllowlistCheck, normalizeEmail } from '../utils/allowlist';
 import { isDemoQueryActive } from '../utils/demoMode';
 import { sortEntriesChronologically } from '../utils/format';
 import { blobToDataUrl } from '../utils/imageCompress';
@@ -189,7 +190,8 @@ export async function signOutUser(): Promise<void> {
 /**
  * Ensures the signed-in Google user has a row in `profiles`.
  * Preserves existing display_name / bio / avatar_sprite if already present.
- * Throws InviteOnlyError if RLS rejects the write because their Gmail is not whitelisted.
+ * Normalizes email comparison against `allowed_emails` and throws InviteOnlyError
+ * ONLY when the allowlist query succeeds and finds no matching email.
  */
 export async function ensureProfileForSignedInUser(user: User): Promise<PublicProfile> {
   if (!supabase) {
@@ -206,6 +208,7 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
 
   if (existingRes.error) {
     // Do not assume a transient network/refresh error means the user is new or uninvited.
+    console.error('[Auth] profiles lookup failed:', existingRes.error);
     throw new Error(existingRes.error.message || 'Could not load your profile.');
   }
 
@@ -213,11 +216,35 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
     return existingRes.data as PublicProfile;
   }
 
+  const normalizedEmail = normalizeEmail(user.email);
+
+  // Explicitly verify allowlist with normalized (.trim().toLowerCase()) comparison.
+  const allowlistRes = await supabase
+    .from('allowed_emails')
+    .select('email');
+
+  const allowlistCheck = evaluateAllowlistCheck({
+    userEmail: normalizedEmail,
+    rows: allowlistRes.data as Array<{ email?: string | null }> | null,
+    error: allowlistRes.error,
+  });
+
+  if (allowlistCheck.status === 'error') {
+    console.error('[Auth] allowed_emails check failed:', allowlistCheck.error);
+    throw new Error(
+      allowlistCheck.error.message || 'Could not verify your invite status right now.'
+    );
+  }
+
+  if (allowlistCheck.status === 'not-invited') {
+    throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
+  }
+
   const meta = user.user_metadata as Record<string, unknown> | undefined;
   const rawName =
     (typeof meta?.full_name === 'string' && meta.full_name) ||
     (typeof meta?.name === 'string' && meta.name) ||
-    (user.email ? user.email.split('@')[0] : 'Friend');
+    (normalizedEmail ? normalizedEmail.split('@')[0] : 'Friend');
 
   const upsertRes = await supabase
     .from('profiles')
@@ -225,7 +252,7 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
       {
         id: user.id,
         display_name: rawName.trim().slice(0, 60),
-        email: user.email ?? '',
+        email: normalizedEmail,
         avatar_sprite: 'avatar_1' as AvatarSpriteKey,
       },
       { onConflict: 'id' }
@@ -234,9 +261,9 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
     .single();
 
   if (upsertRes.error) {
-    if (isRlsRejection(upsertRes.error)) {
-      throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-    }
+    // Allowlist query already succeeded and matched, so log the exact DB error
+    // instead of falsely showing the Invite-Only Diary modal.
+    console.error('[Auth] profiles upsert failed for invited user:', upsertRes.error);
     throw new Error(upsertRes.error.message || 'Could not set up your friend profile.');
   }
 
