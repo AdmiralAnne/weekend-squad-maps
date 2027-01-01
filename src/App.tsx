@@ -27,8 +27,6 @@ import {
   ensureProfileForSignedInUser,
   fetchAllPublicData,
   getDemoCurrentUserId,
-  INVITE_ONLY_MESSAGE,
-  InviteOnlyError,
   signInWithGoogle,
   signOutUser,
   updateEntry,
@@ -91,7 +89,6 @@ export default function App() {
     () => !isReadOnlyDemo && isSupabaseConfigured && Boolean(supabase)
   );
   const [signInModalOpen, setSignInModalOpen] = useState(false);
-  const [inviteOnlyMessage, setInviteOnlyMessage] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [demoPillDismissed, setDemoPillDismissed] = useState(false);
 
@@ -282,23 +279,17 @@ export default function App() {
         if (cancelled) return;
         authResolvedUserIdRef.current = profile.id;
         setCurrentUserId(profile.id);
-        setInviteOnlyMessage(null);
         setProfiles((prev) => {
           if (prev.some((p) => p.id === profile.id)) return prev;
           return [...prev, profile];
         });
       } catch (err) {
         authResolvedUserIdRef.current = null;
+        console.error('[Auth] session profile setup failed:', err);
         if (cancelled) return;
-        if (err instanceof InviteOnlyError) {
-          // Never auto-call signOut(); RLS enforces invite-only writes server-side.
-          setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
-          setSignInModalOpen(true);
-        } else {
-          showToast(
-            err instanceof Error ? err.message : 'Could not complete profile setup.'
-          );
-        }
+        showToast(
+          err instanceof Error ? err.message : 'Could not complete profile setup.'
+        );
       } finally {
         if (authInFlightUserIdRef.current === user.id) {
           authInFlightUserIdRef.current = null;
@@ -497,7 +488,6 @@ export default function App() {
           break;
         case 'signin':
           setSignInModalOpen(false);
-          setInviteOnlyMessage(null);
           break;
         case 'profile':
           setProfileModalOpen(false);
@@ -622,9 +612,9 @@ export default function App() {
       return;
     }
     try {
-      setInviteOnlyMessage(null);
       await signInWithGoogle();
     } catch (err) {
+      console.error('[Auth] Google sign-in error:', err);
       showToast(err instanceof Error ? err.message : 'Google sign-in failed.');
     }
   };
@@ -643,40 +633,30 @@ export default function App() {
   const handleSaveEntry = async (draft: EntryDraftInput, editingId: string | null) => {
     if (authLoading) return;
     if (!currentUserId) {
-      setInviteOnlyMessage(null);
       setSignInModalOpen(true);
       return;
     }
 
-    try {
-      let saved: JournalEntry;
-      if (editingId) {
-        const previousPhotoUrls =
-          editingEntry?.id === editingId
-            ? editingEntry.photo_urls
-            : entries.find((item) => item.id === editingId)?.photo_urls;
-        saved = await updateEntry(currentUserId, editingId, draft, previousPhotoUrls);
-        showToast('Entry updated.');
-      } else {
-        saved = await createEntry(currentUserId, draft);
-        showToast('New entry pinned to the map!');
-      }
-
-      await reloadData();
-      setEditingEntry(null);
-      setComposerDirty(false);
-      setFriendFilterId(null);
-      setView('map');
-      setSelectedEntryId(saved.id);
-      setFocusCoords({ lat: saved.lat, lng: saved.lng, key: Date.now() });
-    } catch (err) {
-      if (err instanceof InviteOnlyError) {
-        setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
-        setSignInModalOpen(true);
-        return;
-      }
-      throw err;
+    let saved: JournalEntry;
+    if (editingId) {
+      const previousPhotoUrls =
+        editingEntry?.id === editingId
+          ? editingEntry.photo_urls
+          : entries.find((item) => item.id === editingId)?.photo_urls;
+      saved = await updateEntry(currentUserId, editingId, draft, previousPhotoUrls);
+      showToast('Entry updated.');
+    } else {
+      saved = await createEntry(currentUserId, draft);
+      showToast('New entry pinned to the map!');
     }
+
+    await reloadData();
+    setEditingEntry(null);
+    setComposerDirty(false);
+    setFriendFilterId(null);
+    setView('map');
+    setSelectedEntryId(saved.id);
+    setFocusCoords({ lat: saved.lat, lng: saved.lng, key: Date.now() });
   };
 
   const handleConfirmDelete = async () => {
@@ -689,12 +669,8 @@ export default function App() {
       setEntryToDelete(null);
       showToast('Entry removed.');
     } catch (err) {
-      if (err instanceof InviteOnlyError) {
-        setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
-        setSignInModalOpen(true);
-      } else {
-        showToast(err instanceof Error ? err.message : 'Could not delete entry.');
-      }
+      console.error('[Entries] delete error:', err);
+      showToast(err instanceof Error ? err.message : 'Could not delete entry.');
     } finally {
       setDeleting(false);
     }
@@ -706,21 +682,12 @@ export default function App() {
     avatar_sprite: AvatarSpriteKey;
   }) => {
     if (!currentUserId) return;
-    try {
-      const updated = await updateMyProfile(currentUserId, updates);
-      setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      setEntries((prev) =>
-        prev.map((e) => (e.user_id === updated.id ? { ...e, author: updated } : e))
-      );
-      showToast('Profile saved.');
-    } catch (err) {
-      if (err instanceof InviteOnlyError) {
-        setInviteOnlyMessage(err.message || INVITE_ONLY_MESSAGE);
-        setSignInModalOpen(true);
-        return;
-      }
-      throw err;
-    }
+    const updated = await updateMyProfile(currentUserId, updates);
+    setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setEntries((prev) =>
+      prev.map((e) => (e.user_id === updated.id ? { ...e, author: updated } : e))
+    );
+    showToast('Profile saved.');
   };
 
   const handleShareLink = async () => {
@@ -845,7 +812,6 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setInviteOnlyMessage(null);
                   setSignInModalOpen(true);
                 }}
                 className="pixel-btn inline-flex items-center gap-1.5 bg-[#C96A4B] hover:bg-[#A64F34] px-2.5 py-1.5 font-pixel text-[10px] text-[#FFF7EF] min-h-[36px] whitespace-nowrap shrink-0 cursor-pointer"
@@ -953,7 +919,6 @@ export default function App() {
               requiresAuth={!isDemoMode && !currentUserId}
               onRequestSignIn={() => {
                 if (authLoading) return;
-                setInviteOnlyMessage(null);
                 setSignInModalOpen(true);
               }}
               onCancel={() =>
@@ -1087,15 +1052,12 @@ export default function App() {
       {/* Modals & Status */}
       <SignInModal
         open={signInModalOpen && !authLoading}
-        inviteOnlyMessage={inviteOnlyMessage}
         onSignIn={() => void handleStartGoogleSignIn()}
         onClose={() => {
           setSignInModalOpen(false);
-          setInviteOnlyMessage(null);
         }}
         onOpenPrivacy={() => {
           setSignInModalOpen(false);
-          setInviteOnlyMessage(null);
           setPrivacyFromCredits(false);
           setView('privacy');
         }}

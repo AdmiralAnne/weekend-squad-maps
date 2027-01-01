@@ -45,15 +45,15 @@ export const PrivacyView: React.FC<PrivacyViewProps> = ({
 
           <div className="border-t border-[#D8CFC2] pt-4 space-y-3.5 font-sans text-sm leading-[1.7] text-[#3A2D21]">
             <p>
-              Weekend Squad Maps is a small, invite-only memory map shared by a close
-              group of friends. We only store what is needed to run the journal:
+              Weekend Squad Maps is a shared memory map for friends and travelers. We
+              only store what is needed to run the journal:
             </p>
 
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 <strong>Google display name &amp; email</strong> — used solely to sign
-                you in and confirm you are on the friend group&apos;s invite list. Your
-                email is never displayed publicly on the map or friends list.
+                you in and keep your profile attached to your entries. Your email is
+                never displayed publicly on the map or friends list.
               </li>
               <li>
                 <strong>User-submitted map entries</strong> — the place names, optional

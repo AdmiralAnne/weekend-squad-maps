@@ -240,7 +240,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
             <h2 className="font-sans text-sm font-bold tracking-tight text-[#2B2118]">No squad cards yet</h2>
             <p className="font-sans text-xs text-[#5C4B3B] max-w-sm mx-auto">
               {friends.length === 0
-                ? 'Invited friends will appear here as soon as they sign in with Google and save their profile.'
+                ? 'Friends will appear here as soon as they sign in with Google and save their profile.'
                 : 'No friends matched that search.'}
             </p>
           </div>

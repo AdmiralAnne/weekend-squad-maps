@@ -140,7 +140,7 @@ export const CreditsInfoView: React.FC<CreditsInfoViewProps> = ({
 
           {/* Discrete privacy link at the bottom */}
           <div className="border-t border-[#D8CFC2] pt-4 flex items-center justify-between font-sans text-xs text-[#786756]">
-            <span>Invite-only friend journal</span>
+            <span>Shared friend journal</span>
             <a
               href="/privacy"
               onClick={(e) => {

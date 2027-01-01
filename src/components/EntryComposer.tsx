@@ -501,7 +501,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
           <div className="space-y-2">
             <h1 className="font-sans text-base font-bold tracking-tight text-[#2B2118]">Sign in to write</h1>
             <p className="font-sans text-sm leading-relaxed text-[#5C4B3B]">
-              Anyone with the link can browse our memories, and invited friends can sign in
+              Anyone with the link can browse our memories, and anyone can sign in
               with Google to pin new stories and photos.
             </p>
           </div>

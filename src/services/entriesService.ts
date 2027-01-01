@@ -8,7 +8,7 @@ import type {
   JournalEntry,
   PublicProfile,
 } from '../types';
-import { evaluateAllowlistCheck, normalizeEmail } from '../utils/allowlist';
+import { buildDefaultProfilePayload } from '../utils/profileDefaults';
 import { isDemoQueryActive } from '../utils/demoMode';
 import { sortEntriesChronologically } from '../utils/format';
 import { blobToDataUrl } from '../utils/imageCompress';
@@ -29,36 +29,12 @@ const DEMO_PROFILES_STORAGE_KEY = 'weekend_squad_maps_demo_profiles_v1';
 // PRIVACY RULE: Never select or expose `email` in public profile queries.
 const PUBLIC_PROFILE_COLUMNS = 'id, display_name, avatar_sprite, bio';
 
-export const INVITE_ONLY_MESSAGE =
-  'This diary is invite-only — ask Marji to add your Gmail to the list!';
-
 export const DEMO_READONLY_MESSAGE =
   'Demo Mode is read-only — live saves are disabled for visitors.';
 
 function isReadOnlyDemo(): boolean {
   if (typeof window === 'undefined') return false;
   return isDemoQueryActive(window.location.search);
-}
-
-export class InviteOnlyError extends Error {
-  readonly isInviteOnly = true;
-  constructor(message = INVITE_ONLY_MESSAGE) {
-    super(message);
-    this.name = 'InviteOnlyError';
-  }
-}
-
-function isRlsRejection(error: { code?: string; message?: string; status?: number } | null): boolean {
-  if (!error) return false;
-  const msg = (error.message ?? '').toLowerCase();
-  return (
-    error.code === '42501' ||
-    error.status === 403 ||
-    msg.includes('row-level security') ||
-    msg.includes('permission denied') ||
-    msg.includes('violates row-level') ||
-    msg.includes('allowed_emails')
-  );
 }
 
 // --- Local Demo Mode Helpers ---
@@ -146,9 +122,11 @@ export async function fetchAllPublicData(options?: {
   ]);
 
   if (profilesRes.error) {
+    console.error('[Data] profiles fetch failed:', profilesRes.error);
     throw new Error(profilesRes.error.message || 'Could not load squad profiles.');
   }
   if (entriesRes.error) {
+    console.error('[Data] entries fetch failed:', entriesRes.error);
     throw new Error(entriesRes.error.message || 'Could not load journal entries.');
   }
 
@@ -164,7 +142,7 @@ export async function fetchAllPublicData(options?: {
   };
 }
 
-// --- Authentication & Whitelisted Profile Upsert ---
+// --- Authentication & Auto Profile Creation ---
 export async function signInWithGoogle(): Promise<void> {
   if (isReadOnlyDemo()) throw new Error(DEMO_READONLY_MESSAGE);
   if (!supabase) return;
@@ -175,6 +153,7 @@ export async function signInWithGoogle(): Promise<void> {
     },
   });
   if (error) {
+    console.error('[Auth] signInWithOAuth failed:', error);
     throw new Error(error.message || 'Could not start Google sign-in.');
   }
 }
@@ -183,15 +162,14 @@ export async function signOutUser(): Promise<void> {
   if (!supabase) return;
   const { error } = await supabase.auth.signOut();
   if (error) {
+    console.error('[Auth] signOut failed:', error);
     throw new Error(error.message || 'Could not sign out.');
   }
 }
 
 /**
- * Ensures the signed-in Google user has a row in `profiles`.
- * Preserves existing display_name / bio / avatar_sprite if already present.
- * Normalizes email comparison against `allowed_emails` and throws InviteOnlyError
- * ONLY when the allowlist query succeeds and finds no matching email.
+ * Ensures any signed-in Google user has a row in `profiles`.
+ * Preserves existing display_name / bio / avatar_sprite if the row already exists.
  */
 export async function ensureProfileForSignedInUser(user: User): Promise<PublicProfile> {
   if (!supabase) {
@@ -207,7 +185,6 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
     .maybeSingle();
 
   if (existingRes.error) {
-    // Do not assume a transient network/refresh error means the user is new or uninvited.
     console.error('[Auth] profiles lookup failed:', existingRes.error);
     throw new Error(existingRes.error.message || 'Could not load your profile.');
   }
@@ -216,58 +193,41 @@ export async function ensureProfileForSignedInUser(user: User): Promise<PublicPr
     return existingRes.data as PublicProfile;
   }
 
-  const normalizedEmail = normalizeEmail(user.email);
-
-  // Explicitly verify allowlist with normalized (.trim().toLowerCase()) comparison.
-  const allowlistRes = await supabase
-    .from('allowed_emails')
-    .select('email');
-
-  const allowlistCheck = evaluateAllowlistCheck({
-    userEmail: normalizedEmail,
-    rows: allowlistRes.data as Array<{ email?: string | null }> | null,
-    error: allowlistRes.error,
+  const defaultProfile = buildDefaultProfilePayload({
+    id: user.id,
+    email: user.email,
+    user_metadata: user.user_metadata as Record<string, unknown> | undefined,
   });
 
-  if (allowlistCheck.status === 'error') {
-    console.error('[Auth] allowed_emails check failed:', allowlistCheck.error);
-    throw new Error(
-      allowlistCheck.error.message || 'Could not verify your invite status right now.'
-    );
-  }
-
-  if (allowlistCheck.status === 'not-invited') {
-    throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-  }
-
-  const meta = user.user_metadata as Record<string, unknown> | undefined;
-  const rawName =
-    (typeof meta?.full_name === 'string' && meta.full_name) ||
-    (typeof meta?.name === 'string' && meta.name) ||
-    (normalizedEmail ? normalizedEmail.split('@')[0] : 'Friend');
-
+  // Insert default profile if missing without overwriting an existing row on conflict
   const upsertRes = await supabase
     .from('profiles')
-    .upsert(
-      {
-        id: user.id,
-        display_name: rawName.trim().slice(0, 60),
-        email: normalizedEmail,
-        avatar_sprite: 'avatar_1' as AvatarSpriteKey,
-      },
-      { onConflict: 'id' }
-    )
+    .upsert(defaultProfile, { onConflict: 'id', ignoreDuplicates: true })
     .select(PUBLIC_PROFILE_COLUMNS)
-    .single();
+    .maybeSingle();
 
   if (upsertRes.error) {
-    // Allowlist query already succeeded and matched, so log the exact DB error
-    // instead of falsely showing the Invite-Only Diary modal.
-    console.error('[Auth] profiles upsert failed for invited user:', upsertRes.error);
-    throw new Error(upsertRes.error.message || 'Could not set up your friend profile.');
+    console.error('[Auth] profiles upsert failed:', upsertRes.error);
+    throw new Error(upsertRes.error.message || 'Could not set up your profile.');
   }
 
-  return upsertRes.data as PublicProfile;
+  if (upsertRes.data) {
+    return upsertRes.data as PublicProfile;
+  }
+
+  // Row already existed (e.g. created concurrently in another tab); fetch and return it
+  const reloadedRes = await supabase
+    .from('profiles')
+    .select(PUBLIC_PROFILE_COLUMNS)
+    .eq('id', user.id)
+    .single();
+
+  if (reloadedRes.error) {
+    console.error('[Auth] profiles reload after upsert failed:', reloadedRes.error);
+    throw new Error(reloadedRes.error.message || 'Could not load your profile.');
+  }
+
+  return reloadedRes.data as PublicProfile;
 }
 
 export async function updateMyProfile(
@@ -309,9 +269,7 @@ export async function updateMyProfile(
     .single();
 
   if (error) {
-    if (isRlsRejection(error)) {
-      throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-    }
+    console.error('[Profile] update failed:', error);
     throw new Error(error.message || 'Could not update profile.');
   }
 
@@ -340,9 +298,7 @@ async function uploadPhotos(userId: string, photos: CompressedPhoto[]): Promise<
       });
 
     if (uploadError) {
-      if (isRlsRejection(uploadError)) {
-        throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-      }
+      console.error('[Storage] photo upload failed:', uploadError);
       throw new Error(uploadError.message || 'Photo upload failed.');
     }
 
@@ -421,9 +377,7 @@ export async function createEntry(
     .single();
 
   if (error) {
-    if (isRlsRejection(error)) {
-      throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-    }
+    console.error('[Entries] create failed:', error);
     throw new Error(error.message || 'Could not save entry.');
   }
 
@@ -511,9 +465,7 @@ export async function updateEntry(
     .single();
 
   if (error) {
-    if (isRlsRejection(error)) {
-      throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-    }
+    console.error('[Entries] update failed:', error);
     throw new Error(error.message || 'Could not update entry.');
   }
 
@@ -564,9 +516,7 @@ export async function deleteEntry(
     .eq('user_id', userId);
 
   if (error) {
-    if (isRlsRejection(error)) {
-      throw new InviteOnlyError(INVITE_ONLY_MESSAGE);
-    }
+    console.error('[Entries] delete failed:', error);
     throw new Error(error.message || 'Could not delete entry.');
   }
 
