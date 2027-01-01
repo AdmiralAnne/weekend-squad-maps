@@ -4,13 +4,13 @@ export interface TileLayerConfig {
   usingCarto: boolean;
 }
 
-const OSM_FALLBACK_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const CARTO_LIGHT_ALL_URL =
+  'https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png';
 const CARTO_ATTRIBUTION = '&copy; OpenStreetMap contributors, &copy; CARTO';
 
 /**
- * Resolves the basemap tile layer URL from VITE_CARTO_API_KEY.
- * Uses CARTO light_all with `{r}` for crisp Retina/2x rendering, and
- * gracefully falls back to free OpenStreetMap tiles when the key is missing.
+ * Resolves the basemap tile layer URL, always using CARTO `light_all` with `{r}`
+ * for crisp Retina/2x rendering (with `?key=...` when VITE_CARTO_API_KEY is set).
  */
 export function resolveMapTileConfig(
   cartoApiKey: string | undefined = import.meta.env.VITE_CARTO_API_KEY as string | undefined
@@ -18,16 +18,14 @@ export function resolveMapTileConfig(
   const key = cartoApiKey?.trim() ?? '';
   if (key) {
     return {
-      url: `https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(
-        key
-      )}`,
+      url: `${CARTO_LIGHT_ALL_URL}?key=${encodeURIComponent(key)}`,
       attribution: CARTO_ATTRIBUTION,
       usingCarto: true,
     };
   }
   return {
-    url: OSM_FALLBACK_URL,
+    url: CARTO_LIGHT_ALL_URL,
     attribution: CARTO_ATTRIBUTION,
-    usingCarto: false,
+    usingCarto: true,
   };
 }

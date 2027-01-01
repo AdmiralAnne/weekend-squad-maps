@@ -141,7 +141,7 @@
 
 /* Natural low-glare "printed paper" map styling (tiles only — never pins or controls) */
 .warm-vintage-map .leaflet-tile-pane {
-  filter: brightness(0.96) contrast(1.06) saturate(0.6);
+  filter: brightness(0.96) contrast(1.06) saturate(0.5);
 }
 
 .warm-vintage-map .leaflet-paperTint-pane {
