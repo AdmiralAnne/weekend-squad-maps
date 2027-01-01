@@ -1,13 +1,15 @@
 import L from 'leaflet';
-import {
-  MAP_LABELS_PANE_NAME,
-  resolveMapTileConfig,
-} from '../utils/mapTiles';
+import { resolveMapTileConfig } from '../utils/mapTiles';
+
+const PAPER_TINT_PANE_NAME = 'paperTint';
 
 /**
- * Adds the muted parchment base tile layer plus an optional faint,
- * click-through label overlay pane sitting above base tiles (z-index 250)
- * and safely below floating map markers (z-index 600).
+ * Adds a single clean CARTO light_all (Retina `{r}`) or OSM fallback tile layer
+ * beneath a non-interactive warm parchment multiply tint overlay pane.
+ *
+ * The tint pane sits at z-index 250 — above base tiles (200) and safely below
+ * overlays (400), floating pixel pins (600), tooltips (650), and popups (700) —
+ * so pins, cards, and UI controls remain crisp and unaffected.
  */
 export function addVintageBasemapLayers(map: L.Map): void {
   const tileConfig = resolveMapTileConfig();
@@ -17,15 +19,24 @@ export function addVintageBasemapLayers(map: L.Map): void {
     maxZoom: 19,
   }).addTo(map);
 
-  if (tileConfig.labelsUrl) {
-    const labelsPane = map.createPane(MAP_LABELS_PANE_NAME);
-    labelsPane.style.zIndex = '250';
-    labelsPane.style.pointerEvents = 'none';
-    labelsPane.style.opacity = '0.58';
+  const tintPane = map.createPane(PAPER_TINT_PANE_NAME);
+  tintPane.style.zIndex = '250';
+  tintPane.style.pointerEvents = 'none';
+  tintPane.style.mixBlendMode = 'multiply';
 
-    L.tileLayer(tileConfig.labelsUrl, {
-      pane: MAP_LABELS_PANE_NAME,
-      maxZoom: 19,
-    }).addTo(map);
-  }
+  const tintEl = L.DomUtil.create('div', 'warm-paper-tint', tintPane);
+
+  const syncTintOverlay = () => {
+    const size = map.getSize();
+    const topLeft = map.containerPointToLayerPoint([0, 0]);
+    L.DomUtil.setPosition(tintEl, topLeft);
+    tintEl.style.width = `${size.x}px`;
+    tintEl.style.height = `${size.y}px`;
+  };
+
+  syncTintOverlay();
+  map.on('move zoomend viewreset resize', syncTintOverlay);
+  map.once('unload', () => {
+    map.off('move zoomend viewreset resize', syncTintOverlay);
+  });
 }

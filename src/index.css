@@ -139,14 +139,23 @@
   image-rendering: crisp-edges;
 }
 
-/* Muted warm parchment map tile filter so roads stay readable and pixel pins pop */
+/* Natural low-glare "printed paper" map styling (tiles only — never pins or controls) */
 .warm-vintage-map .leaflet-tile-pane {
-  filter: sepia(0.26) saturate(0.55) brightness(0.93) contrast(1.18);
+  filter: brightness(0.96) contrast(1.06) saturate(0.6);
 }
 
-.warm-vintage-map .leaflet-mapLabels-pane {
+.warm-vintage-map .leaflet-paperTint-pane {
   pointer-events: none;
-  opacity: 0.58;
+  mix-blend-mode: multiply;
+}
+
+.warm-vintage-map .warm-paper-tint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  background-color: #F0E5D5;
+  opacity: 0.45;
 }
 
 .warm-vintage-map.leaflet-container {
