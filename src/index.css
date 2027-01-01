@@ -139,13 +139,18 @@
   image-rendering: crisp-edges;
 }
 
-/* Subtle warm vintage map tile filter so map blends into #FFF7EF cream palette */
+/* Muted warm parchment map tile filter so roads stay readable and pixel pins pop */
 .warm-vintage-map .leaflet-tile-pane {
-  filter: sepia(0.18) saturate(0.85);
+  filter: sepia(0.26) saturate(0.55) brightness(0.93) contrast(1.18);
+}
+
+.warm-vintage-map .leaflet-mapLabels-pane {
+  pointer-events: none;
+  opacity: 0.58;
 }
 
 .warm-vintage-map.leaflet-container {
-  background-color: #EFE6D8;
+  background-color: #EDE3D4;
   font-family: var(--font-sans);
 }
 

@@ -12,6 +12,12 @@ import { isDemoQueryActive } from '../utils/demoMode';
 import { sortEntriesChronologically } from '../utils/format';
 import { blobToDataUrl } from '../utils/imageCompress';
 import {
+  buildPhotonSearchUrl,
+  parsePhotonFeatures,
+  type PhotonResponse,
+  type PlaceSearchResult,
+} from '../utils/placeSearch';
+import {
   extractStoragePathsFromUrls,
   getRemovedPhotoPaths,
 } from '../utils/storageCleanup';
@@ -547,13 +553,41 @@ export function getDemoCurrentUserId(): string {
   return DEMO_CURRENT_USER_ID;
 }
 
-// --- Nominatim (OpenStreetMap) Free Place Search ---
-export interface PlaceSearchResult {
-  id: string;
-  display_name: string;
-  short_name: string;
-  lat: number;
-  lng: number;
+// --- Free Place Search (Photon primary biased to map view, Nominatim fallback) ---
+export type { PlaceSearchResult };
+
+export async function searchPlaces(
+  query: string,
+  options?: {
+    lat?: number;
+    lng?: number;
+    signal?: AbortSignal;
+  }
+): Promise<PlaceSearchResult[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  const signal = options?.signal;
+  const photonUrl = buildPhotonSearchUrl(trimmed, options?.lat, options?.lng, 6);
+
+  try {
+    const res = await fetch(photonUrl, {
+      signal,
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`Photon search returned HTTP ${res.status}`);
+    }
+    const payload = (await res.json()) as PhotonResponse;
+    return parsePhotonFeatures(payload);
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError' || signal?.aborted) {
+      throw err;
+    }
+    return searchPlacesNominatim(trimmed, signal);
+  }
 }
 
 export async function searchPlacesNominatim(
@@ -563,7 +597,7 @@ export async function searchPlacesNominatim(
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(
     trimmed
   )}`;
   const res = await fetch(url, {
@@ -583,15 +617,21 @@ export async function searchPlacesNominatim(
     lon: string;
   }>;
   return rows
-    .map((row) => {
+    .map((row): PlaceSearchResult | null => {
       const lat = Number(row.lat);
       const lng = Number(row.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
       const parts = row.display_name.split(',').map((s) => s.trim());
+      const shortName = row.name?.trim() || parts[0] || row.display_name;
+      const areaLabel = parts
+        .filter((part) => part.toLowerCase() !== shortName.toLowerCase())
+        .slice(0, 2)
+        .join(', ');
       return {
         id: String(row.place_id),
-        display_name: row.display_name,
-        short_name: row.name?.trim() || parts.slice(0, 2).join(', '),
+        display_name: areaLabel ? `${shortName} — ${areaLabel}` : shortName,
+        short_name: shortName,
+        area_label: areaLabel || undefined,
         lat,
         lng,
       };

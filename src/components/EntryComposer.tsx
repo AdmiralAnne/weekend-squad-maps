@@ -2,7 +2,7 @@ import L from 'leaflet';
 import React, { useEffect, useRef, useState } from 'react';
 import { getPinSprite } from '../config/pinSprites';
 import {
-  searchPlacesNominatim,
+  searchPlaces,
   type PlaceSearchResult,
 } from '../services/entriesService';
 import { getWeatherSprite } from '../sprites/manifest';
@@ -32,7 +32,8 @@ import {
 } from '../utils/format';
 import { requestCurrentLocation } from '../utils/geolocation';
 import { compressPhotoFile } from '../utils/imageCompress';
-import { resolveMapTileConfig } from '../utils/mapTiles';
+import { addVintageBasemapLayers } from '../lib/leafletBasemap';
+import { EMPTY_SEARCH_HELPER_TEXT } from '../utils/placeSearch';
 import { PinSprite } from './PinSprite';
 import { SpriteIcon } from './SpriteIcon';
 import { UiSprite } from './UiSprite';
@@ -117,6 +118,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -368,11 +370,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
       attributionControl: true,
     });
 
-    const tileConfig = resolveMapTileConfig();
-    L.tileLayer(tileConfig.url, {
-      attribution: tileConfig.attribution,
-      maxZoom: 19,
-    }).addTo(map);
+    addVintageBasemapLayers(map);
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
     const buildMiniPinIcon = (cat: string) => {
@@ -448,11 +446,14 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     map.panTo([lat, lng], { animate: true });
   }, [lat, lng]);
 
-  // Debounced Nominatim search
+  // Debounced Photon autocomplete (biased to current map view / Hyderabad), with Nominatim fallback
   useEffect(() => {
-    if (step !== 1 || searchQuery.trim().length < 2) {
+    const trimmed = searchQuery.trim();
+    if (step !== 1 || trimmed.length < 2) {
+      setSearching(false);
       setSearchResults([]);
       setSearchError(null);
+      setHasSearched(false);
       return;
     }
 
@@ -461,18 +462,28 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
       setSearching(true);
       setSearchError(null);
       try {
-        const results = await searchPlacesNominatim(searchQuery, controller.signal);
+        const center = miniMapRef.current?.getCenter();
+        const results = await searchPlaces(trimmed, {
+          lat: center?.lat,
+          lng: center?.lng,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
         setSearchResults(results);
+        setHasSearched(true);
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
+        if ((err as Error).name !== 'AbortError' && !controller.signal.aborted) {
+          setHasSearched(true);
           setSearchError(
             err instanceof Error ? err.message : 'Search failed. Tap the map instead.'
           );
         }
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) {
+          setSearching(false);
+        }
       }
-    }, 350);
+    }, 300);
 
     return () => {
       controller.abort();
@@ -551,6 +562,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     }
     setSearchQuery('');
     setSearchResults([]);
+    setHasSearched(false);
     setLocationHint(`Pinned near ${place.short_name}. Drag the pin to adjust.`);
     miniMapRef.current?.setView([place.lat, place.lng], 15);
   };
@@ -782,7 +794,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               <span className="h-[1px] flex-1 bg-[#D8CFC2]" />
             </div>
 
-            {/* Mode 2: Free Nominatim search */}
+            {/* Mode 2: Free Photon autocomplete search (with Nominatim fallback) */}
             <div className="relative">
               <label htmlFor="place-search-input" className="block text-xs font-bold text-[#2B2118] mb-1.5">
                 Search neighborhood or spot
@@ -796,36 +808,67 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search a park, cafe, street, or city..."
-                  className="pixel-input w-full pl-9 pr-3 py-2.5 text-sm min-h-[44px]"
+                  placeholder="Search a cafe, mall, park, or landmark..."
+                  className={`pixel-input w-full pl-9 ${
+                    searchQuery ? 'pr-9' : 'pr-3'
+                  } py-2.5 text-sm min-h-[44px]`}
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Close search"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchResults([]);
+                      setSearchError(null);
+                      setHasSearched(false);
+                    }}
+                    className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-[2px] text-[#786756] hover:bg-[#F5ECE0] hover:text-[#2B2118] cursor-pointer"
+                  >
+                    <UiSprite name="close" size={11} />
+                  </button>
+                )}
               </div>
 
-              {(searching || searchResults.length > 0 || searchError) && (
-                <div className="mt-1.5 pixel-card-sm bg-[#FFFDF9] divide-y divide-[#2B2118]/15 overflow-hidden">
+              {(searching || searchResults.length > 0 || searchError || (hasSearched && searchQuery.trim().length >= 2)) && (
+                <div
+                  data-testid="place-search-results"
+                  className="mt-1.5 pixel-card-sm bg-[#FFFDF9] divide-y divide-[#2B2118]/12 overflow-hidden"
+                >
                   {searching && (
                     <div className="px-3 py-2.5 text-xs text-[#786756]">
-                      Searching OpenStreetMap...
+                      Searching nearby spots...
                     </div>
                   )}
                   {searchError && (
                     <div className="px-3 py-2.5 text-xs text-[#A64F34]">{searchError}</div>
                   )}
-                  {searchResults.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectSearchResult(item)}
-                      className="w-full px-3 py-2.5 text-left hover:bg-[#F6ECDF] transition-colors cursor-pointer"
+                  {!searching &&
+                    searchResults.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectSearchResult(item)}
+                        className="w-full px-3 py-2.5 text-left hover:bg-[#F6ECDF] transition-colors cursor-pointer"
+                      >
+                        <div className="text-sm font-semibold text-[#2B2118] truncate">
+                          {item.short_name}
+                          {item.area_label && (
+                            <span className="font-normal text-[#786756]">
+                              {' '}— {item.area_label}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  {!searching && !searchError && hasSearched && (
+                    <div
+                      data-testid="search-empty-helper"
+                      className="bg-[#F5ECE0]/65 px-3 py-2 font-sans text-xs leading-snug text-[#5C4B3B]"
                     >
-                      <div className="text-sm font-semibold text-[#2B2118]">
-                        {item.short_name}
-                      </div>
-                      <div className="text-xs text-[#786756] truncate">
-                        {item.display_name}
-                      </div>
-                    </button>
-                  ))}
+                      {EMPTY_SEARCH_HELPER_TEXT}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

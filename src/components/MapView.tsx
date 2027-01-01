@@ -8,7 +8,7 @@ import {
   computeSmartPanOffsetPx,
   spreadOverlappingEntries,
 } from '../utils/mapGeometry';
-import { resolveMapTileConfig } from '../utils/mapTiles';
+import { addVintageBasemapLayers } from '../lib/leafletBasemap';
 import { SpriteIcon } from './SpriteIcon';
 import { UiSprite } from './UiSprite';
 
@@ -65,11 +65,7 @@ export const MapView: React.FC<MapViewProps> = ({
       attributionControl: true,
     });
 
-    const tileConfig = resolveMapTileConfig();
-    L.tileLayer(tileConfig.url, {
-      attribution: tileConfig.attribution,
-      maxZoom: 19,
-    }).addTo(map);
+    addVintageBasemapLayers(map);
 
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
